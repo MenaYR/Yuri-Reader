@@ -125,6 +125,44 @@ rsync -a --exclude vendor "$ROOT/dart/." "$OUT/"
 (cd "$ROOT/dart" && find . -type f ! -path './vendor/*' -print) \
   > "$ROOT/.build/.overlay-files"
 
+# --- app version -----------------------------------------------------------
+# The About screen, the update dialog, the crash report and the error report
+# read lib/utils/app_version.dart, which upstream vendors with its own
+# numbering (1.0.0-alpha). Ours is the version: line in dart/pubspec.yaml, the
+# same one the overlay just put in the composed manifest, so it is rewritten
+# here on every pass - an overlay-only pass included, or a version bump keeps
+# reporting upstream's. Runs after the overlay so a fork copy cannot undo it.
+APP_VERSION_LINE="$(sed -n 's/^version: *//p' "$ROOT/dart/pubspec.yaml" | head -1)"
+if [ -z "$APP_VERSION_LINE" ]; then
+  echo "error: cannot read the version from $ROOT/dart/pubspec.yaml" >&2
+  exit 1
+fi
+APP_VERSION="${APP_VERSION_LINE%%+*}"
+APP_BUILD="${APP_VERSION_LINE#"$APP_VERSION"}"
+APP_BUILD="${APP_BUILD#+}"
+APP_BUILD="${APP_BUILD:-0}"
+case "$APP_BUILD" in
+  *[!0-9]*)
+    echo "error: build number '$APP_BUILD' in $ROOT/dart/pubspec.yaml is not a number" >&2
+    exit 1
+    ;;
+esac
+APP_VERSION_FILE="$OUT/lib/utils/app_version.dart"
+if [ ! -f "$APP_VERSION_FILE" ]; then
+  echo "error: no lib/utils/app_version.dart in the composed tree" >&2
+  exit 1
+fi
+sed -i \
+  -e "s|^const String appVersion = .*\$|const String appVersion = '$APP_VERSION';|" \
+  -e "s|^const String appBuild = .*\$|const String appBuild = '$APP_BUILD';|" \
+  "$APP_VERSION_FILE"
+if ! grep -qx "const String appVersion = '$APP_VERSION';" "$APP_VERSION_FILE" \
+  || ! grep -qx "const String appBuild = '$APP_BUILD';" "$APP_VERSION_FILE"; then
+  echo "error: the app version constants in app_version.dart are gone" >&2
+  exit 1
+fi
+echo "app version: $APP_VERSION+$APP_BUILD"
+
 # --- Pass 3: translation catalogues ----------------------------------------
 # The renames above leave l10n alone, so the first-run screen and the lock,
 # startup and error-report strings still call the app by the upstream name.
