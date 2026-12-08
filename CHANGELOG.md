@@ -1,6 +1,6 @@
 # Yuri-Reader - Change Log
 
-## Unreleased
+## Version 0.7.4
 
 ### [2026-12-08]
 
