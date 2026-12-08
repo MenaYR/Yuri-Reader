@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### [2026-12-08]
+
+#### Changed
+- About shows this app's own version, the green link opens the fork, and the
+  toast bars and launcher icons use this app's mark
+- Logging out of AniList, MAL, Kitsu or Simkl also forgets that service on the
+  tracker side when it is the selected one, and the MAL-Sync row no longer
+  offers a logout it cannot perform
+
 ### [2026-12-07]
 
 #### Fixed
