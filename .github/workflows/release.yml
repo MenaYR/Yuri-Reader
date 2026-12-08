@@ -162,6 +162,7 @@ jobs:
         with:
           channel: stable
           cache: true
+          pub-cache: true
 
       - name: Resolve the Flatpak runtime's libraries
         run: |
@@ -180,6 +181,30 @@ jobs:
             > "$RUNNER_TEMP/runtime-sonames.txt"
           echo "runtime provides $(wc -l < "$RUNNER_TEMP/runtime-sonames.txt") libraries"
           echo "FLATPAK_RUNTIME_LIBS=$RUNNER_TEMP/runtime-sonames.txt" >> "$GITHUB_ENV"
+
+      # Composing wipes .build/app, so a cache restored before that point is
+      # deleted again, and the tree does not exist at all until the entry point
+      # has run. Composing here leaves the build below a no-op sync, so the
+      # cargo target restored next survives into it.
+      - name: Compose the app tree
+        run: ./entry.sh pub get
+
+      # The crate lands at .build/app/rust once composed, and cargokit compiles
+      # it into a target directory under the plugin. Only the compiler's own
+      # output is cached: it is keyed on the crate's fingerprints, so an
+      # unchanged dependency is reused and a changed one is always rebuilt.
+      # Both compiling jobs run this build, so they carry one path list and one
+      # key; the Android target in it is simply absent here.
+      - name: Cache the Rust bridge
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .build/app/build/linux/*/*/plugins/rust_lib_yuri_reader/cargokit_build
+            .build/app/build/rust_lib_yuri_reader/*-android*
+          key: ${{ runner.os }}-cargo-${{ hashFiles('.build/app/rust/Cargo.lock', '.build/app/rust/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
 
       - name: Build Linux
         run: ./entry.sh build linux --release
@@ -235,12 +260,46 @@ jobs:
         with:
           channel: stable
           cache: true
+          pub-cache: true
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      # Same reason as the Linux job: composing wipes .build/app, so these
+      # caches are restored after it, from the composed paths.
+      - name: Compose the app tree
+        run: ./entry.sh pub get
+
+      # The Gradle project only exists under .build/app/android once composed,
+      # and the overlay's own android files are part of it, so the key hashes
+      # the composed copy rather than the vendored source.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('.build/app/android/**/*.gradle*', '.build/app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: ${{ runner.os }}-gradle-
+
+      # Gradle hands cargokit the plugin subproject's build directory as the
+      # cargo target, so only the per-android-target output inside it is
+      # cached: the rest of that directory is Gradle's own incremental state,
+      # which must not be carried between runs. Same paths and key as the Linux
+      # job, so the two share what they can.
+      - name: Cache the Rust bridge
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .build/app/build/linux/*/*/plugins/rust_lib_yuri_reader/cargokit_build
+            .build/app/build/rust_lib_yuri_reader/*-android*
+          key: ${{ runner.os }}-cargo-${{ hashFiles('.build/app/rust/Cargo.lock', '.build/app/rust/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-
 
       - name: Build the signed APK
         env:
