@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:yuri_reader/providers/l10n_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
+import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/utils/constant.dart';
 
 class TrackListile extends ConsumerWidget {
@@ -31,6 +35,9 @@ class TrackListile extends ConsumerWidget {
     final bool isLogged = entries
         .where((element) => element.syncId == id)
         .isNotEmpty;
+    // MAL-Sync has no account behind it: its row is the way into its own list,
+    // so a tap there never logs anything out.
+    final bool canLogOut = isLogged && id != TrackerProviders.malsync.syncId;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: ListTile(
@@ -61,12 +68,11 @@ class TrackListile extends ConsumerWidget {
                     const Icon(Icons.check, size: 30, color: Colors.green),
                 ],
               ),
-        onTap: isLogged
+        onTap: canLogOut
             ? () => showLogOutDialog(
                 context,
                 serviceName: trackInfos(id).$2,
-                onLogOut: () =>
-                    ref.read(tracksProvider(syncId: id).notifier).logout(),
+                onLogOut: () => unawaited(_logOut(ref, id)),
               )
             : onTap,
         // The tracker is always named: with only its logo to tell them apart,
@@ -77,5 +83,20 @@ class TrackListile extends ConsumerWidget {
             : null,
       ),
     );
+  }
+}
+
+/// Leaves [syncId] on this device, and then on the bridge when the bridge is
+/// set to that same service: malsync's own sign out. A bridge that is not
+/// running, or that refuses, must not undo a logout the reader asked for, so
+/// the local sign-out comes first and the failure is only logged.
+Future<void> _logOut(WidgetRef ref, int syncId) async {
+  ref.read(tracksProvider(syncId: syncId).notifier).logout();
+  final provider = TrackerProviders.fromSyncId(syncId)?.bridgeProvider;
+  if (provider == null) return;
+  try {
+    await YuriSyncService().authLogout(provider);
+  } catch (error) {
+    debugPrint('[TrackListile] bridge sign-out failed: $error');
   }
 }

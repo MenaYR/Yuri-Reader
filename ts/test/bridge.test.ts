@@ -33,6 +33,7 @@ test('every bridge operation is still exported', () => {
     auth.handleAuthGetUrl,
     auth.handleAuthExchange,
     auth.handleAuthRefresh,
+    auth.handleAuthLogout,
     entry.handleEntryList,
     entry.handleEntryFind,
     entry.handleEntryGet,
@@ -75,4 +76,13 @@ test('settings survive a round trip through the bridge', () => {
   assert.equal(read.value, 'MAL');
   const listed = settings.handleSettingsList();
   assert.equal(typeof listed.settings, 'object');
+});
+
+test('signing out is refused for a service the bridge is not set to', async () => {
+  // Only the active service has a sign-in to forget, so a request for another
+  // one must not clear anything. AniList is checked while MAL is active: the
+  // call stops before it can touch either account's keys.
+  settings.handleSettingsSet({ key: 'syncMode', value: 'MAL' });
+  await assert.rejects(auth.handleAuthLogout({ provider: 'anilist' }));
+  await assert.rejects(auth.handleAuthLogout({ provider: 'not-a-service' }));
 });

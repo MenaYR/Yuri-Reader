@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0
 
-import { handleAuthGetUrl, handleAuthExchange, handleAuthRefresh } from './routes/auth';
+import { handleAuthGetUrl, handleAuthExchange, handleAuthRefresh, handleAuthLogout } from './routes/auth';
 import { handleSettingsSet, handleSettingsGet, handleSettingsList } from './routes/settings';
 import { handleSearch } from './routes/search';
 import {
@@ -64,6 +64,9 @@ export async function handleMessage(request: JsonRpcRequest): Promise<JsonRpcRes
         break;
       case 'auth.refresh':
         result = handleAuthRefresh(params || {});
+        break;
+      case 'auth.logout':
+        result = await handleAuthLogout(params || {});
         break;
 
       case 'search.query':

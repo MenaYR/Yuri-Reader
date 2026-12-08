@@ -137,4 +137,22 @@ enum TrackerProviders {
 
   final int syncId;
   final String name;
+
+  /// The name the tracker bridge signs in to, for the services it has one for.
+  /// MAL-Sync is the bridge itself rather than one of its services, and Trakt
+  /// is not a service it talks to, so neither has a bridge account.
+  String? get bridgeProvider => switch (this) {
+        myAnimeList => 'mal',
+        anilist => 'anilist',
+        kitsu => 'kitsu',
+        simkl => 'simkl',
+        trakt || malsync || local => null,
+      };
+
+  static TrackerProviders? fromSyncId(int syncId) {
+    for (final provider in values) {
+      if (provider.syncId == syncId) return provider;
+    }
+    return null;
+  }
 }

@@ -76,6 +76,9 @@ class TrackScreen extends ConsumerWidget {
                 // first, because everything else here talks to it.
                 TrackListile(
                   onTap: () async {
+                    // The row is both a marker, so MAL-Sync keeps its place in
+                    // Manage trackers, and the way in: its tracked list is
+                    // where tracking actually happens.
                     final notifier = ref.read(
                       tracksProvider(
                         syncId: TrackerProviders.malsync.syncId,
@@ -85,6 +88,11 @@ class TrackScreen extends ConsumerWidget {
                       TrackPreference(
                         syncId: TrackerProviders.malsync.syncId,
                         username: 'MAL-Sync',
+                      ),
+                    );
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const MalSyncScreen(),
                       ),
                     );
                   },

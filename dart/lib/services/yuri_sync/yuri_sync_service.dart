@@ -91,6 +91,16 @@ class YuriSyncService {
     await _call('settings.set', {'key': key, 'value': value});
   }
 
+  /// Sign the sync service out of [provider], which is malsync's own sign-out:
+  /// it clears that provider's sign-in and nothing else. The bridge refuses
+  /// when the provider is not the one it is set to.
+  Future<void> authLogout(String provider) async {
+    final response = await _call('auth.logout', {'provider': provider});
+    if (response['error'] != null) {
+      throw Exception('auth.logout failed: ${response['error']['message']}');
+    }
+  }
+
   /// Auto-track a title: search → get/add → set progress → sync.
   ///
   /// [type] should be `'manga'` or `'anime'`.

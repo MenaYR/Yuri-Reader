@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0
 
 import { api } from '../shim/api';
+import { getOnlyList } from '../../vendor/malsync/src/_provider/listFactory';
+import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 
 const authUrls: Record<string, string> = {
   anilist: 'https://anilist.co/api/v2/oauth/authorize?client_id=1487&response_type=token',
@@ -18,6 +20,16 @@ export function handleAuthGetUrl(params: Record<string, unknown>): Record<string
   return { url };
 }
 
+/// The sync mode each service signs in to.
+const providerModes: Record<string, string> = {
+  anilist: 'ANILIST',
+  mal: 'MAL',
+  kitsu: 'KITSU',
+  simkl: 'SIMKL',
+  shikimori: 'SHIKI',
+  mangabaka: 'MANGABAKA',
+};
+
 export function handleAuthExchange(params: Record<string, unknown>): Record<string, unknown> {
   const provider = params.provider as string;
   const token = params.token as string;
@@ -25,15 +37,7 @@ export function handleAuthExchange(params: Record<string, unknown>): Record<stri
 
   // Signing in is what chooses the service, because it is the moment the user
   // says which account they are on. Nothing else changes it.
-  const modes: Record<string, string> = {
-    anilist: 'ANILIST',
-    mal: 'MAL',
-    kitsu: 'KITSU',
-    simkl: 'SIMKL',
-    shikimori: 'SHIKI',
-    mangabaka: 'MANGABAKA',
-  };
-  if (modes[provider]) api.settings.set('syncMode', modes[provider]);
+  if (providerModes[provider]) api.settings.set('syncMode', providerModes[provider]);
 
   // Store tokens in settings
   switch (provider) {
@@ -68,4 +72,38 @@ export function handleAuthRefresh(params: Record<string, unknown>): Record<strin
   const provider = params.provider as string;
   const refreshToken = params.refreshToken as string;
   return { provider, refreshToken, status: 'not_implemented' };
+}
+
+/// Signing out lives on each of malsync's list classes, and the factory's union
+/// return type does not name it.
+interface Deauthable {
+  deauth(): void | Promise<unknown>;
+}
+
+/// The original's sign out: its settings screen calls the active provider's own
+/// `deauth()`, which clears that provider's keys and nothing else - the sync
+/// mode stays, and no entry, list or cache is touched.
+///
+/// A request for a service the bridge is not set to is refused: there is no
+/// sign-in of that name to forget, and signing out of it would leave the
+/// bridge's own account untouched.
+export async function handleAuthLogout(
+  params: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const provider = params.provider as string;
+  const mode = providerModes[provider];
+  if (!mode) throw new Error(`Unknown provider: ${provider}`);
+
+  const active = api.settings.get('syncMode');
+  // MyAnimeList's two modes share its token (see listFactory's MAL and MALAPI).
+  const activeModes = provider === 'mal' ? ['MAL', 'MALAPI'] : [mode];
+  if (!activeModes.includes(active)) {
+    throw new Error(`${provider} is not the active service (${active})`);
+  }
+
+  // getOnlyList builds the active provider's list without fetching any of it:
+  // signing out needs the object, not the list.
+  const list = getOnlyList(definitions.status.All, 'anime') as unknown as Deauthable;
+  await list.deauth();
+  return { provider, status: 'ok' };
 }
