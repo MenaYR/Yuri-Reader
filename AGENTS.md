@@ -71,11 +71,9 @@ item that names the upstream commits it synced.
 
 - **Commits do NOT bump the version.** A human change adds its entry under
   `## Unreleased` (newest on top, `### [YYYY-MM-DD]`) and is committed without
-  a version bump; `ci.yml` then builds but creates no release. The version is
-  bumped only when renamnig `## Unreleased` to
-  `## Version X.Y.Z`, bump `dart/pubspec.yaml`, and commit - that push makes
-  `ci.yml` call `release.yml`, which builds every platform and releases all
-  assets and republishes the Flatpak remote.
+  a version bump; `ci.yml` then builds but creates no release. A release
+  happens when `dart/pubspec.yaml` names a version that has no tag: the tag is
+  the record, and the changelog is documentation only.
 - Each bot update bumps only the last place: `0.1.0` -> `0.1.0+1` -> `0.1.0+2`
 - A **failed sync** commits the upstream bump with the changelog marked
   `## Unreleased` and no version bump; a human names the version later (the bot

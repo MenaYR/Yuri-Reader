@@ -40,7 +40,7 @@ c = c.replace('rust_lib_mangayomi', 'rust_lib_yuri_reader')
 c = re.sub(r'^  name: Mangayomi( Forked)?$', '  name: YuriReader', c, flags=re.M)
 for upstream in ('https://github.com/kodjodevf/mangayomi/',
                  'https://github.com/mangayomi-forked/mangayomi-forked-legacy/'):
-    c = c.replace(upstream, 'https://github.com/MenaHere/Yuri-Reader/')
+    c = c.replace(upstream, 'https://github.com/MenaYR/Yuri-Reader/')
 c = c.replace('publisher: mangayomi-forked', 'publisher: MenaHere')
 
 # Re-add the yuri-sync asset (upstream has no such asset); keep the fork's

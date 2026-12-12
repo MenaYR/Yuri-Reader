@@ -27,7 +27,7 @@ tracking.
 ## Quick Start
 
 ```bash
-git clone --recursive https://github.com/MenaHere/Yuri-Reader.git
+git clone --recursive https://github.com/MenaYR/Yuri-Reader.git
 cd Yuri-Reader
 ./entry.sh run                 # build the tree and run, with hot reload
 ./entry.sh build linux --debug # a debug bundle

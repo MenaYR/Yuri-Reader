@@ -30,7 +30,7 @@ class DiscordRPC {
     buttons: [
       const RPCButton(
         label: "Get Yuri-Reader",
-        url: "https://github.com/MenaHere/Yuri-Reader",
+        url: "https://github.com/MenaYR/Yuri-Reader",
       ),
       const RPCButton(
         label: "Join us",

@@ -188,9 +188,9 @@ inno_bundle:
   id: 6CB26FFA-E72B-42C3-91E8-594940031CA2
   publisher: MenaHere
   name: YuriReader
-  url: https://github.com/MenaHere/Yuri-Reader/
-  support_url: https://github.com/MenaHere/Yuri-Reader/
-  updates_url: https://github.com/MenaHere/Yuri-Reader/releases/
+  url: https://github.com/MenaYR/Yuri-Reader/
+  support_url: https://github.com/MenaYR/Yuri-Reader/
+  updates_url: https://github.com/MenaYR/Yuri-Reader/releases/
   # The app's own icon: without it the installer showed inno_bundle's.
   installer_icon: windows/runner/resources/app_icon.ico
   languages:

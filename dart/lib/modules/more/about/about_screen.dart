@@ -217,7 +217,7 @@ class AboutScreen extends ConsumerWidget {
                                 ? Colors.black
                                 : Colors.white,
                             subtitle: 'Yuri-Reader',
-                            url: 'https://github.com/MenaHere/Yuri-Reader',
+                            url: 'https://github.com/MenaYR/Yuri-Reader',
                           ),
                           _LinkWithSubtitle(
                             icon: FontAwesomeIcons.github,

@@ -6,7 +6,7 @@ If you prefer flatpak, add it once, then install the app:
 
 ```bash
 flatpak --user remote-add --if-not-exists yurireader \
-  https://menahere.github.io/Yuri-Reader/yurireader.flatpakrepo
+  https://menayr.github.io/Yuri-Reader/yurireader.flatpakrepo
 flatpak --user install yurireader com.mena.yurireader
 ```
 

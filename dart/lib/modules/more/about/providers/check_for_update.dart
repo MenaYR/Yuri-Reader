@@ -112,7 +112,7 @@ Future<UpdateInfo> _fetchLatestRelease() async {
   final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
   final res = await http.get(
     Uri.parse(
-      'https://api.github.com/repos/MenaHere/Yuri-Reader/releases/latest',
+      'https://api.github.com/repos/MenaYR/Yuri-Reader/releases/latest',
     ),
     headers: {'Accept': 'application/vnd.github.v3+json'},
   );

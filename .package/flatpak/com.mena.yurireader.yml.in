@@ -31,7 +31,7 @@ modules:
         filename: yuri-reader-linux.tar.gz
         only-arches:
           - x86_64
-        url: https://github.com/MenaHere/Yuri-Reader/releases/download/v@VERSION@/yuri-reader-linux.tar.gz
+        url: https://github.com/MenaYR/Yuri-Reader/releases/download/v@VERSION@/yuri-reader-linux.tar.gz
         sha256: @SHA256@
         size: @SIZE@
       - type: file
