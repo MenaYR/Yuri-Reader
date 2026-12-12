@@ -51,16 +51,22 @@ else
 fi
 
 # --- yuri-sync sidecar -----------------------------------------------------
+# android has a pattern of its own: the desktop build cannot run on a phone, so
+# it must not be resolved to the linux one. Nothing matches today, and a target
+# with no binary simply ships none.
 case "$TARGET" in
   windows) GLOB="*win*" ;;
   macos)   GLOB="*macos*" ;;
+  android) GLOB="*android*" ;;
   *)       GLOB="*linux" ;;
 esac
+# The manifest lists the directory on every target, so it exists even when this
+# build has no binary to put in it.
+mkdir -p "$OUT/assets/yuri-sync"
 PKG_BIN="$(ls "$ROOT"/ts/dist/binaries/$GLOB 2>/dev/null | head -1 || true)"
 if [ -n "$PKG_BIN" ] && [ -f "$PKG_BIN" ]; then
   DEST="$OUT/assets/yuri-sync/yuri-sync"
   if [ ! -f "$DEST" ] || [ "$PKG_BIN" -nt "$DEST" ]; then
-    mkdir -p "$(dirname "$DEST")"
     cp "$PKG_BIN" "$DEST"
     chmod +x "$DEST"
   fi

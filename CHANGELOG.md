@@ -17,6 +17,8 @@
   included, instead of stepping one chapter down and leaving the rest
 - Wrong? on that bar opens the correction search for the entry that was just
   synced, so the right match is picked straight away
+- The tracking service keeps its settings and saved logins in a folder the app
+  gives it, so they save on a phone instead of failing to write
 
 ## Version 0.7.5
 

@@ -106,9 +106,8 @@ jobs:
             chmod +x "$f"
           done
 
-      # The app's pubspec lists assets/yuri-sync/, so any Flutter command fails
-      # without a directory there. Compiling the binary is what puts one in
-      # ts/dist/binaries, where .scripts/sync.sh picks the platform's copy up.
+      # Compiling the binary is what puts one in ts/dist/binaries, where
+      # .scripts/sync.sh picks the desktop copy up for the builds that ship it.
       - name: Build the yuri-sync binary
         working-directory: ts
         run: |
@@ -287,11 +286,14 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          test -x .build/app/assets/yuri-sync/yuri-sync
           # AGP 9 resolves the NDK from android.ndkVersion and ignores
           # ANDROID_NDK_HOME, but logs a line per module while it does; unset it.
           unset ANDROID_NDK_HOME
           ./entry.sh build apk --release
+          # The desktop executable is not a phone program and must not ride
+          # along in the APK.
+          ! unzip -l build/app/outputs/flutter-apk/app-release.apk \
+            | grep -q 'assets/yuri-sync/yuri-sync'
 
       - name: Rename the APK
         run: |

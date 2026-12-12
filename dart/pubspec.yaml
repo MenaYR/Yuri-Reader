@@ -160,7 +160,9 @@ flutter:
     - path: assets/fonts/
       platforms: [android]
     - assets/trackers_icons/
-    - assets/yuri-sync/
+    # Desktop only: a phone build cannot run this desktop executable.
+    - path: assets/yuri-sync/
+      platforms: [linux, windows, macos]
     - assets/app_icons/
 
   fonts:

@@ -44,10 +44,13 @@ for upstream in ('https://github.com/kodjodevf/mangayomi/',
 c = c.replace('publisher: mangayomi-forked', 'publisher: MenaHere')
 
 # Re-add the yuri-sync asset (upstream has no such asset); keep the fork's
-# original position (between trackers_icons and app_icons) so the sync is
-# idempotent when the submodule has not moved.
+# original position (between trackers_icons and app_icons) and its desktop-only
+# platforms list, so the sync is idempotent when the submodule has not moved.
 if 'assets/yuri-sync/' not in c:
-    c = c.replace('    - assets/trackers_icons/\n', '    - assets/trackers_icons/\n    - assets/yuri-sync/\n', 1)
+    c = c.replace('    - assets/trackers_icons/\n',
+                  '    - assets/trackers_icons/\n'
+                  '    - path: assets/yuri-sync/\n'
+                  '      platforms: [linux, windows, macos]\n', 1)
 
 # The update check reads the installed version; the fork dropped the package
 # when it switched to a compile-time constant.
