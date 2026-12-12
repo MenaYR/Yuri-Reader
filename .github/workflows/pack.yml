@@ -9,7 +9,7 @@ run-name: "pack linux=${{ inputs.linux }} android=${{ inputs.android }} flatpak=
 # version you name is tagged, and the version in "version" (or the one the tree
 # carries) is what gets built and attached. "replace" overwrites the existing
 # assets instead of adding only the missing ones, and "ref" re-packs an older
-# commit, such as a tag. It calls the same shared release.yml everything else
+# commit, such as a tag. It calls the same shared release-build.yml everything else
 # uses.
 on:
   workflow_dispatch:
@@ -52,7 +52,7 @@ concurrency:
 
 jobs:
   pack:
-    uses: ./.github/workflows/release.yml
+    uses: ./.github/workflows/release-build.yml
     secrets: inherit
     with:
       linux: ${{ inputs.linux }}

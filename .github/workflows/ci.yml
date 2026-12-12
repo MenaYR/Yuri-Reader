@@ -3,7 +3,7 @@ name: ci
 
 # Pure CI: verifies the composed app analyzes cleanly on every human push to
 # dev. It never builds and never touches a release: a release is made by
-# release-human.yml (and release-bot.yml), whose own gates decide. Bot commits
+# release.yml (and release-bot.yml), whose own gates decide. Bot commits
 # are skipped (see the job condition below) because they are built, released
 # and verified by the workflow that pushed them.
 

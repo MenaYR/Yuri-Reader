@@ -15,7 +15,7 @@ name: release-bot
 # is anything pushed, and what is pushed is the pubspec version with its build
 # number raised by one, plus the malsync pointer - nothing else.
 #
-# The version commit triggers release-human.yml; its gate skips a bot commit,
+# The version commit triggers release.yml; its gate skips a bot commit,
 # which is what stops the same version from being released twice.
 #
 # The changelog is written after the build, as its own commit: a dated versioned
@@ -32,7 +32,7 @@ permissions:
   pages: write
   id-token: write
 
-# Shared with release-human.yml and pack.yml: publishing is serialised, and a
+# Shared with release.yml and pack.yml: publishing is serialised, and a
 # running release is never cancelled.
 concurrency:
   group: release
@@ -200,7 +200,7 @@ jobs:
     name: "build v${{ needs.gate.outputs.version }}"
     needs: [gate, stage]
     if: needs.gate.outputs.ok == 'true'
-    uses: ./.github/workflows/release.yml
+    uses: ./.github/workflows/release-build.yml
     secrets: inherit
     with:
       version: ${{ needs.gate.outputs.version }}

@@ -15,9 +15,9 @@ ts/                      my ts bridge + its upstream
 .scripts/post_build.sh         bundles libmpv into a Linux release bundle
 entry.sh                       any Flutter command, against the prepared tree
 entry.ps1                      Windows wrapper around entry.sh
-.github/workflows/release-human.yml   human release: tag when the version has none
+.github/workflows/release.yml         human release: tag when the version has none
 .github/workflows/release-bot.yml     bot release: tracker sync only
-.github/workflows/release.yml         the platform builds both call
+.github/workflows/release-build.yml   the platform builds both call
 ...
 ```
 
