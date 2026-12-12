@@ -1,0 +1,46 @@
+# Settings
+
+**Status: adapted**
+
+Where the app keeps it: the gear in the header of the MAL-Sync list.
+
+## What MAL-Sync's settings page shows
+
+One narrow column. At the top the account block, then a row per section; a
+section opens its own page, and its back arrow returns to this list:
+
+- Profile, Tracking, Theming, Onsite, Streaming sites, Video player, Popup and
+  window, Progress, Notifications, Permissions, Custom domains, List sync,
+  Discord Rich Presence, Miscellaneous;
+- then Support, Join Discord and Donate, which are links out.
+
+The app's screen is described below; each section has its own page under
+[`../settings-sections/`](../settings-sections/README.md).
+
+## What the app does
+
+The account block at the top, then three sections, then Appearance:
+
+- **Tracking**, **Progress**, **Titles and tags**, each opening a page of
+  switches, choices and numbers;
+- **Appearance**, which opens the app's own appearance screen rather than a
+  page inside the MAL-Sync screens.
+
+A row that cannot be saved puts itself back and says so.
+
+## Why it differs
+
+Only the sections whose settings change something inside the app are listed.
+The sections that tune a web page (what MAL-Sync adds to someone else's page,
+quick links, its video overlay, the popup's size, browser permissions, custom
+domains, the background list copy) are left out instead of being shown as
+switches that would do nothing.
+
+The rows of MAL-Sync's Tracking section are regrouped by what they change:
+tracking itself stays in Tracking, the reader and auto-tracking rows move to
+Progress, and the title and tag rows to Titles and tags. Nothing was dropped
+in the move; each page below says which rows it holds.
+
+Theming is the app's own appearance screen because the app has one theme for
+all its screens, and a second theme switch inside the MAL-Sync screens would
+fight the one the app already has.
