@@ -137,7 +137,7 @@ Future<UpdateInfo> _fetchLatestRelease() async {
   try {
     final mres = await http.get(
       Uri.parse(
-        'https://api.github.com/repos/mangayomi-forked/mangayomi-forked-legacy/releases/latest',
+        'https://api.github.com/repos/mangayomi-forked/mangayomi-forked/releases/latest',
       ),
     );
     final mrelease = jsonDecode(mres.body) as Map<String, dynamic>;
