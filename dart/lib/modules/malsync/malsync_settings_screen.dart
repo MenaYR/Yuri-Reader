@@ -5,7 +5,7 @@ import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 
 /// What a settings row can be.
-enum _Kind { toggle, choice, text, number }
+enum _Kind { toggle, choice, number }
 
 class _Row {
   const _Row(this.key, this.label, this.kind, {this.options, this.hint});
@@ -32,13 +32,11 @@ class _Section {
 /// section's page (their `settings-structure.ts`, `settings-profile.vue`,
 /// `settings-general.vue` and `views/settings.vue`).
 ///
-/// Only the settings the bridge both holds and acts on are shown: its defaults
-/// carry a web-extension's preferences too (float button, userscript mode,
-/// presence), and offering a switch that changes nothing here would be worse
-/// than leaving it out. Credentials are never sent at all - the bridge only
-/// reports settings that are not secrets. Browser-only sections (onsite,
-/// quicklinks, video player, popup, permissions, custom domains) have no
-/// meaning in this app and are not listed.
+/// Presentation only: every value shown is read from the bridge with
+/// `settings.list` and written back with `settings.set`, exactly as before, so
+/// the engine stays the one place a setting lives. Sections it has no setting
+/// for here (onsite, quicklinks, video player, popup, permissions, custom
+/// domains) are not listed at all.
 class MalSyncSettingsScreen extends StatefulWidget {
   const MalSyncSettingsScreen({super.key});
 
@@ -66,7 +64,6 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     ]),
     _Section('Progress', Icons.update, [
       _Row('readerTracking', 'Track from the reader', _Kind.toggle),
-      _Row('epPredictions', 'Episode predictions', _Kind.toggle),
       _Row('malContinue', 'Continue button', _Kind.toggle),
       _Row('malResume', 'Resume button', _Kind.toggle),
       _Row(
@@ -81,38 +78,23 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
         _Kind.choice,
         options: ['instant', 'manual'],
       ),
-      _Row('videoDuration', 'Video length (min)', _Kind.number),
       _Row('mangaCompletionPercentage', 'Manga completed at (%)', _Kind.number),
       _Row('delay', 'Delay (min)', _Kind.number),
-    ]),
-    _Section('Notifications', Icons.notifications, [
-      _Row('progressNotificationsAnime', 'Anime progress', _Kind.toggle),
-      _Row('progressNotificationsManga', 'Manga progress', _Kind.toggle),
-      _Row('notificationsSticky', 'Keep notifications', _Kind.toggle),
     ]),
     _Section('Titles and tags', Icons.local_offer, [
       _Row('forceEnglishTitles', 'Force English titles', _Kind.toggle),
       _Row('malTags', 'Write tags back', _Kind.toggle),
-      _Row(
-        'progressIntervalDefaultAnime',
-        'Anime progress step',
-        _Kind.text,
-      ),
-      _Row(
-        'progressIntervalDefaultManga',
-        'Manga progress step',
-        _Kind.text,
-      ),
     ]),
   ];
 
+  /// The bridge's settings, as it last answered. The only stored form of them
+  /// in this screen: the pages below render from this map.
   Map<String, dynamic> _settings = const {};
   bool _loading = true;
   String? _error;
 
-  /// The bridge keeps the sync mode after a sign-out, so the page records the
-  /// sign-out instead of reading a login it can no longer confirm.
-  bool _signedOut = false;
+  /// The section whose page is open, or null for the section list.
+  _Section? _page;
 
   @override
   void initState() {
@@ -124,7 +106,6 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     setState(() {
       _loading = true;
       _error = null;
-      _signedOut = false;
     });
     try {
       final settings = await YuriSyncService().settingsList();
@@ -142,7 +123,7 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     }
   }
 
-  Future<bool> _set(String key, dynamic value) async {
+  Future<void> _set(String key, dynamic value) async {
     final previous = _settings[key];
     setState(() => _settings = {..._settings, key: value});
     if (key == 'mangaCompletionPercentage' && value is num && value > 0) {
@@ -150,16 +131,13 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     }
     try {
       await YuriSyncService().setSetting(key, value);
-      return true;
     } catch (e) {
       debugPrint('[MalsyncSettings] could not save $key: $e');
-      if (mounted) {
-        setState(() => _settings = {..._settings, key: previous});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save $key: $e')),
-        );
-      }
-      return false;
+      if (!mounted) return;
+      setState(() => _settings = {..._settings, key: previous});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save $key: $e')),
+      );
     }
   }
 
@@ -186,44 +164,41 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
   }
 
   /// Their account header's sign-out: the active service's own `deauth()`,
-  /// which clears that login and nothing else.
+  /// which clears that login and nothing else. Nothing is kept here about the
+  /// result - the bridge holds that state.
   Future<void> _logout() async {
     final provider = _provider;
     if (provider == null) return;
+    final service = MalSyncStyle.serviceName('${_settings['syncMode'] ?? ''}');
     try {
       await YuriSyncService().authLogout(provider);
-      if (!mounted) return;
-      setState(() => _signedOut = true);
     } catch (e) {
       debugPrint('[MalsyncSettings] could not sign out of $provider: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not sign out: $e')),
       );
+      return;
     }
-  }
-
-  void _open(_Section section) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => _SectionPage(
-          section: section,
-          settings: _settings,
-          onSet: _set,
-        ),
-      ),
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Signed out of $service')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final page = _page;
     return Scaffold(
       backgroundColor: MalSyncStyle.background(context),
       appBar: AppBar(
         backgroundColor: MalSyncStyle.background(context),
         foregroundColor: MalSyncStyle.text(context),
         elevation: 0,
-        title: const Text('MAL-Sync Settings'),
+        leading: page == null
+            ? null
+            : BackButton(onPressed: () => setState(() => _page = null)),
+        title: Text(page?.title ?? 'MAL-Sync Settings'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -265,6 +240,7 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
         ),
       );
     }
+    final page = _page;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         MalSyncStyle.spacerHalf,
@@ -272,37 +248,44 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
         MalSyncStyle.spacerHalf,
         MalSyncStyle.spacer,
       ),
-      children: [
-        _buildAccount(),
-        const SizedBox(height: MalSyncStyle.sectionGap),
-        for (final section in _sections)
-          _buildSectionRow(section.icon, section.title, () => _open(section)),
-        // Their theming section is this app's own appearance screen.
-        _buildSectionRow(
-          Icons.palette,
-          'Appearance',
-          () => context.push('/appearance'),
-        ),
-      ],
+      children: page != null
+          ? [for (final row in page.rows) _buildSettingRow(row)]
+          : [
+              _buildAccount(),
+              const SizedBox(height: MalSyncStyle.sectionGap),
+              for (final section in _sections)
+                _buildSectionRow(
+                  section.icon,
+                  section.title,
+                  () => setState(() => _page = section),
+                ),
+              // Their theming section is this app's own appearance screen.
+              _buildSectionRow(
+                Icons.palette,
+                'Appearance',
+                () => context.push('/appearance'),
+              ),
+            ],
     );
   }
 
-  /// Their profile block: the account's picture and name over the service it
-  /// is signed in with, and the sign-out line underneath.
+  /// Their profile block: the service the bridge is set to, as its own picture
+  /// slot would carry it, and the sign-out line underneath.
   Widget _buildAccount() {
     final service = MalSyncStyle.serviceName('${_settings['syncMode'] ?? ''}');
-    final signedIn = service.isNotEmpty && !_signedOut;
     return Row(
       children: [
         CircleAvatar(
           radius: 50,
-          backgroundColor: signedIn
-              ? MalSyncStyle.primary
-              : MalSyncStyle.backdrop(context),
+          backgroundColor: service.isEmpty
+              ? MalSyncStyle.backdrop(context)
+              : MalSyncStyle.primary,
           child: Text(
-            signedIn ? service.substring(0, 1) : '?',
+            service.isEmpty ? '?' : service.substring(0, 1),
             style: TextStyle(
-              color: signedIn ? Colors.white : MalSyncStyle.lightText(context),
+              color: service.isEmpty
+                  ? MalSyncStyle.lightText(context)
+                  : Colors.white,
               fontSize: 40,
               fontWeight: FontWeight.w700,
             ),
@@ -314,19 +297,14 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                signedIn ? service : 'Not signed in',
+                service.isEmpty ? 'No service set' : service,
                 style: TextStyle(
                   color: MalSyncStyle.text(context),
                   fontSize: MalSyncStyle.largeText,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (signedIn) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Logged in',
-                  style: TextStyle(color: MalSyncStyle.lightText(context)),
-                ),
+              if (_provider != null) ...[
                 const SizedBox(height: 10),
                 InkWell(
                   onTap: _logout,
@@ -335,7 +313,9 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
                     children: [
                       Text(
                         'Logout',
-                        style: TextStyle(color: MalSyncStyle.lightText(context)),
+                        style: TextStyle(
+                          color: MalSyncStyle.lightText(context),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Icon(
@@ -360,9 +340,7 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: MalSyncStyle.spacerHalf,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: MalSyncStyle.spacerHalf),
         child: Row(
           children: [
             Icon(icon, size: MalSyncStyle.largeText, color: color),
@@ -380,67 +358,10 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       ),
     );
   }
-}
 
-/// One section's page: their `settings-general.vue` row, a label with its
-/// control on the right.
-class _SectionPage extends StatefulWidget {
-  const _SectionPage({
-    required this.section,
-    required this.settings,
-    required this.onSet,
-  });
-
-  final _Section section;
-  final Map<String, dynamic> settings;
-  final Future<bool> Function(String key, dynamic value) onSet;
-
-  @override
-  State<_SectionPage> createState() => _SectionPageState();
-}
-
-class _SectionPageState extends State<_SectionPage> {
-  late Map<String, dynamic> _settings = {...widget.settings};
-
-  Future<void> _set(String key, dynamic value) async {
-    final previous = _settings[key];
-    setState(() => _settings = {..._settings, key: value});
-    final saved = await widget.onSet(key, value);
-    if (!saved && mounted) {
-      setState(() => _settings = {..._settings, key: previous});
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: MalSyncStyle.background(context),
-      appBar: AppBar(
-        backgroundColor: MalSyncStyle.background(context),
-        foregroundColor: MalSyncStyle.text(context),
-        elevation: 0,
-        title: Text(widget.section.title),
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              MalSyncStyle.spacerHalf,
-              MalSyncStyle.spacerHalf,
-              MalSyncStyle.spacerHalf,
-              MalSyncStyle.spacer,
-            ),
-            children: [
-              for (final row in widget.section.rows) _buildRow(row),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRow(_Row row) {
+  /// One setting: their `settings-general.vue` row, the label with the
+  /// control the bridge's value feeds, on the right.
+  Widget _buildSettingRow(_Row row) {
     final value = _settings[row.key];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: MalSyncStyle.spacerHalf),
@@ -486,13 +407,6 @@ class _SectionPageState extends State<_SectionPage> {
                   final parsed = num.tryParse(text.trim());
                   if (parsed != null) _set(row.key, parsed);
                 },
-              ),
-            ),
-            _Kind.text => SizedBox(
-              width: 140,
-              child: _MalSyncTextField(
-                initial: value == null ? '' : '$value',
-                onSubmitted: (text) => _set(row.key, text.trim()),
               ),
             ),
           },
