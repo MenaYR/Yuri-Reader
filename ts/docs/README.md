@@ -31,3 +31,7 @@ named from here.
 Each page answers four things: what MAL-Sync shows, what the app shows, where
 in the app you find it, and why the two differ. A page that names a setting
 names it as you would see it on screen, not as it is stored.
+
+## In-page pieces
+
+- [The pieces MAL-Sync draws over a page](ui/in-page/README.md)
