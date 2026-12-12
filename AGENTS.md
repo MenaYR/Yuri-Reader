@@ -61,11 +61,12 @@ The description goes in the body, after the first line. Read commit history if y
 
 `CHANGELOG.md` lists the newest entry first. A human entry is a dated section
 under `## Unreleased`, with its items grouped as `#### Added`, `#### Changed`
-or `#### Fixed`. The bot prepends its own dated section holding a `#### Bot`
-item that names the upstream commits it synced.
+or `#### Fixed`. The bot adds its own dated version section below
+`## Unreleased`, holding a `#### Bot` item with the tracker commits it synced;
+it never touches the app engine, so its line names the tracker only.
 
 - Newest on top; human entries use `#### Added` / `#### Changed` / `#### Fixed`
-- The bot prepends its entry (version + date + `#### Bot` + the sync line)
+- The bot adds its entry (version + date + `#### Bot` + the tracker sync line)
 
 ## Version scheme
 
@@ -81,6 +82,25 @@ item that names the upstream commits it synced.
   `## Version X` section in a separate commit after the tag exists
 - Do not change the version, only add under `## Unreleased`, unless explicit approved 
   to move to the next version.
+
+### Cutting a release
+
+Order matters, because any push to `dev` releases a version that has no tag
+yet. A version number on `dev` is therefore a loaded gun: it fires on the
+next push by anyone.
+
+1. The app-engine pin must be a commit the fork already published as a tag.
+   Until that build exists, the pin stays where it is and the version stays at
+   the last released number.
+2. Then one push carries the whole decision: the new version in
+   `dart/pubspec.yaml`, the pin moved to that tag's commit, and the tracker
+   pointer if it has moved. Pushing them separately releases nothing, or
+   releases a build the fork never published.
+3. `## Unreleased` stays at the top and holds the entries not yet released; a
+   released version gets its own `## Version X` section below it, never above
+   it and never in place of the Unreleased heading.
+4. Never bump the version "ready for later". A number on `dev` with no tag yet
+   is a release waiting to happen, not a plan.
 
 ## Before pushing
 `dart analyze` on the composed tree is the fast gate: `./entry.sh analyze`.

@@ -276,11 +276,21 @@ jobs:
           lines = open(path, encoding="utf-8").read().splitlines()
           first = next(i for i, line in enumerate(lines) if line.startswith("## "))
           if result == "success":
-              # The tag exists, so this version is released: its own section.
-              lines[first:first] = [
+              # The tag exists, so this version is released: its own section,
+              # directly below `## Unreleased` and above the previous versions.
+              block = [
                   f"## Version {version}", "", f"### [{date}]", "",
                   "#### Bot", bullet, "",
               ]
+              unreleased = next((i for i, l in enumerate(lines) if l == "## Unreleased"), None)
+              if unreleased is None:
+                  lines[first:first] = block
+              else:
+                  after = next(
+                      (i for i in range(unreleased + 1, len(lines)) if lines[i].startswith("## ")),
+                      len(lines),
+                  )
+                  lines[after:after] = block
           else:
               # `## Unreleased` is permanent. Use the one that is there and never
               # add a second.
