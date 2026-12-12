@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
+import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
 import 'package:yuri_reader/modules/widgets/tracker_account_avatar.dart';
 import 'package:yuri_reader/repositories/track_repository.dart';
 import 'package:yuri_reader/services/trackers/anilist.dart';
@@ -11,6 +14,7 @@ import 'package:yuri_reader/services/trackers/kitsu.dart';
 import 'package:yuri_reader/services/trackers/myanimelist.dart';
 import 'package:yuri_reader/services/trackers/simkl.dart';
 import 'package:yuri_reader/services/trackers/trakt_tv.dart';
+import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/utils/constant.dart';
 
 /// MAL-Sync's list sync page: one row per service, its state, and the way in.
@@ -66,6 +70,45 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
           SnackBar(content: Text('Could not sign in to ${service.name}')),
         );
     }
+  }
+
+  /// Forgets [service] everywhere it is signed in: the account this app keeps
+  /// for it, and the bridge's sign-in for it.
+  Future<void> _signOut(TrackerProviders service) async {
+    if (_busy.contains(service.syncId)) return;
+    final name = trackInfos(service.syncId).$2;
+    setState(() => _busy.add(service.syncId));
+    try {
+      await _signOutOfBridge(service);
+      // Last, so a refused sign-out above leaves the row as it was.
+      await trackRepository.deletePreference(service.syncId);
+    } catch (error) {
+      debugPrint('[MalsyncListSync] $name sign-out failed: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Could not sign out of $name')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy.remove(service.syncId));
+    }
+  }
+
+  /// The bridge's own sign-out, for the one service it is set to: its call
+  /// clears that provider and refuses any other, so a service it is not set to
+  /// has no sign-in there to forget.
+  Future<void> _signOutOfBridge(TrackerProviders service) async {
+    final provider = service.bridgeProvider;
+    if (provider == null) return;
+    final bridge = YuriSyncService();
+    final settings = await bridge.settingsList();
+    final mode = '${settings['syncMode'] ?? ''}'.toUpperCase();
+    // MyAnimeList's two sync modes share its one token.
+    if (mode != provider.toUpperCase() &&
+        !(provider == 'mal' && mode == 'MALAPI')) {
+      return;
+    }
+    await bridge.authLogout(provider);
   }
 
   /// The service's own flow, unchanged. Kitsu is the one that asks for a
@@ -333,11 +376,17 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          // Signing out is its own task: the button has its place and no
-          // behaviour yet, so it is drawn disabled rather than left out.
+          // Signing out forgets one service, so it asks first, in the same
+          // dialog the tracker rows use.
           if (preference != null)
             OutlinedButton(
-              onPressed: null,
+              onPressed: busy
+                  ? null
+                  : () => showLogOutDialog(
+                      context,
+                      serviceName: info.$2,
+                      onLogOut: () => unawaited(_signOut(service)),
+                    ),
               child: const Text('Sign out'),
             )
           else
