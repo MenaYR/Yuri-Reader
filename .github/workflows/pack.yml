@@ -5,10 +5,12 @@ name: pack
 run-name: "pack linux=${{ inputs.linux }} android=${{ inputs.android }} flatpak=${{ inputs.flatpak }} replace=${{ inputs.replace }} version=${{ inputs.version }}"
 
 # Manual re-pack. Tick only the platforms you want, so a Linux re-pack does not
-# wait on the ~30-minute Android build. "version" publishes under that release
-# version (default: the built version) and "replace" overwrites its existing
-# assets; "ref" builds an older tag when you need to. It calls the same reusable
-# release.yml the automatic release uses.
+# wait on the ~30-minute Android build. It bypasses every gate: no gate whatever
+# version you name is tagged, and the version in "version" (or the one the tree
+# carries) is what gets built and attached. "replace" overwrites the existing
+# assets instead of adding only the missing ones, and "ref" re-packs an older
+# commit, such as a tag. It calls the same shared release.yml everything else
+# uses.
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +27,7 @@ on:
         type: boolean
         default: false
       version:
-        description: Release version to publish/replace (e.g. 0.7.1); empty = the built version
+        description: Release version to publish/replace (e.g. 0.7.1); empty = the version in the tree
         type: string
         default: ''
       ref:
@@ -42,6 +44,12 @@ permissions:
   pages: write
   id-token: write
 
+# The same group as both release workflows: a re-pack queues behind a release
+# that is running and never cancels it.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   pack:
     uses: ./.github/workflows/release.yml
@@ -53,4 +61,3 @@ jobs:
       version: ${{ inputs.version }}
       ref: ${{ inputs.ref }}
       replace: ${{ inputs.replace }}
-      force: true

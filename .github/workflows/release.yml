@@ -1,19 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 name: release
 
-# Builds every platform and attaches all assets to the release for the current
-# version. It has no push trigger: upstream-sync.yml calls it with the commit a
-# sync produced, and it can also be dispatched by hand. A release is
-# created/updated only when the changelog's newest section is a released
-# `## Version X.Y.Z`; while it is `## Unreleased`, the gate job reports
-# publish=false and nothing is built or released.
+# The build half of a release, shared by release-human.yml and release-bot.yml.
+# It has no trigger of its own: the caller decides whether this runs, from
+# which commit and with which version. Nothing here decides policy, and the
+# changelog is never read.
 #
-# build-linux and build-android run in parallel; the release job waits for both,
-# attaches their assets, then builds and deploys the Flatpak.
-
+# The yuri-sync sidecar is the app's `assets/yuri-sync/yuri-sync`, and it is not
+# in the tree: `.scripts/sync.sh` copies it there from `ts/dist/binaries/` when
+# the app tree is prepared. So it is compiled once, by the `sidecar` job, and
+# both platform jobs download that one artifact. A caller that already built it
+# (release-bot.yml builds it to run the bridge checks) hands the same artifact
+# over with `sidecar: false` instead of building it twice.
+#
+# The tag is created by the `release` job, which only runs after every platform
+# build succeeded: a platform that fails leaves no tag and no release behind,
+# and the next push retries the whole thing.
 on:
   workflow_call:
     inputs:
+      version:
+        description: Version to tag and release (empty reads dart/pubspec.yaml)
+        type: string
+        default: ''
+      ref:
+        description: Commit or ref to build (defaults to the branch this run starts from)
+        type: string
+        default: ''
+      sidecar:
+        description: Build the yuri-sync binary here; false means the caller uploaded the yuri-sync-binaries artifact
+        type: boolean
+        default: true
       linux:
         description: Build the Linux bundle
         type: boolean
@@ -26,20 +43,8 @@ on:
         description: Rebuild and publish the Flatpak remote
         type: boolean
         default: true
-      version:
-        description: Release version to publish (e.g. 0.7.1); overrides the built version and bypasses the changelog gate
-        type: string
-        default: ''
-      ref:
-        description: Git ref to build from (defaults to the branch this run starts from)
-        type: string
-        default: ''
       replace:
         description: Replace existing release assets instead of adding only missing ones
-        type: boolean
-        default: false
-      force:
-        description: Build even when the changelog's newest section is Unreleased (used by the manual pack)
         type: boolean
         default: false
     secrets:
@@ -57,76 +62,25 @@ on:
         required: false
       YURIREADER_FLATPAK_GPG_PASSPHRASE:
         required: false
-  workflow_dispatch:
 
+# Every caller declares at least these: a caller cannot grant fewer than the
+# callee asks for, or the run is rejected before any job starts.
 permissions:
   contents: write
   pages: write
   id-token: write
 
-concurrency:
-  group: release
-  cancel-in-progress: true
-
 jobs:
-  gate:
-    name: "gate in[linux=${{ inputs.linux }} android=${{ inputs.android }} flatpak=${{ inputs.flatpak }} force=${{ inputs.force }}]"
-    runs-on: ubuntu-latest
-    outputs:
-      publish: ${{ steps.check.outputs.publish }}
-      version: ${{ steps.check.outputs.version }}
-      replace: ${{ steps.check.outputs.replace }}
-      linux: ${{ steps.check.outputs.linux }}
-      android: ${{ steps.check.outputs.android }}
-      flatpak: ${{ steps.check.outputs.flatpak }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-      - name: Show the requested platforms
-        run: |
-          echo "linux=${{ inputs.linux }} android=${{ inputs.android }} flatpak=${{ inputs.flatpak }} version='${{ inputs.version }}' ref='${{ inputs.ref }}' replace=${{ inputs.replace }} force=${{ inputs.force }}"
-      - name: Decide whether to publish
-        id: check
-        run: |
-          set -euo pipefail
-          if [ "${{ inputs.force }}" = "true" ]; then
-            # A manual pack always builds, whatever the changelog says.
-            publish=true
-          elif [ "$(grep -m1 '^## ' CHANGELOG.md)" = "## Unreleased" ]; then
-            publish=false
-          else
-            publish=true
-          fi
-          if [ -n "${{ inputs.version }}" ]; then
-            version="${{ inputs.version }}"
-          else
-            version="$(sed -n 's/^version: //p' dart/pubspec.yaml)"
-          fi
-          # Normalize the platform flags to literal true/false strings: an
-          # absent input (release.yml dispatched by hand) means "selected";
-          # only an explicit false means "not selected".
-          norm() { if [ "$1" = "false" ]; then echo false; else echo true; fi; }
-          {
-            echo "publish=$publish"
-            echo "version=$version"
-            echo "replace=${{ inputs.replace }}"
-            echo "linux=$(norm '${{ inputs.linux }}')"
-            echo "android=$(norm '${{ inputs.android }}')"
-            echo "flatpak=$(norm '${{ inputs.flatpak }}')"
-          } >> "$GITHUB_OUTPUT"
-
-  build-linux:
-    needs: gate
-    if: needs.gate.outputs.publish == 'true' && needs.gate.outputs.linux == 'true'
+  sidecar:
+    name: sidecar
+    # Nothing to feed when no bundle is built, and the caller may have built it.
+    if: ${{ inputs.sidecar && (inputs.linux || inputs.android) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: recursive
-          fetch-depth: 0
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Setup Node 24 (pkg)
@@ -151,6 +105,43 @@ jobs:
             [ -f "$f" ] || curl -fsSL --retry 3 "https://github.com/yao-pkg/pkg-fetch/releases/download/v3.6/node-v22.23.2-$t" -o "$f"
             chmod +x "$f"
           done
+
+      # The app's pubspec lists assets/yuri-sync/, so any Flutter command fails
+      # without a directory there. Compiling the binary is what puts one in
+      # ts/dist/binaries, where .scripts/sync.sh picks the platform's copy up.
+      - name: Build the yuri-sync binary
+        working-directory: ts
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build:binary
+          ls -l dist/binaries
+
+      - name: Upload the yuri-sync binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: yuri-sync-binaries
+          path: ts/dist/binaries/
+
+  build-linux:
+    needs: sidecar
+    # A status function is required: the sidecar job is skipped when the caller
+    # already built the binary, and a skipped dependency propagates otherwise.
+    if: ${{ !cancelled() && !failure() && inputs.linux }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Download the yuri-sync binaries
+        uses: actions/download-artifact@v8
+        with:
+          name: yuri-sync-binaries
+          path: ts/dist/binaries
 
       - name: Install Linux build deps
         run: |
@@ -185,7 +176,8 @@ jobs:
       # Composing wipes .build/app, so a cache restored before that point is
       # deleted again, and the tree does not exist at all until the entry point
       # has run. Composing here leaves the build below a no-op sync, so the
-      # cargo target restored next survives into it.
+      # cargo target restored next survives into it. It is also what copies the
+      # sidecar downloaded above into the composed tree's assets.
       - name: Compose the app tree
         run: ./entry.sh pub get
 
@@ -207,7 +199,10 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
 
       - name: Build Linux
-        run: ./entry.sh build linux --release
+        run: |
+          set -euo pipefail
+          test -x .build/app/assets/yuri-sync/yuri-sync
+          ./entry.sh build linux --release
 
       - name: Package Linux bundle
         run: |
@@ -215,45 +210,28 @@ jobs:
           tar czf "$GITHUB_WORKSPACE/yuri-reader-linux.tar.gz" bundle/
 
       - name: Upload the Linux bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-bundle
           path: yuri-reader-linux.tar.gz
 
   build-android:
-    needs: gate
-    if: needs.gate.outputs.publish == 'true' && needs.gate.outputs.android == 'true'
+    needs: sidecar
+    if: ${{ !cancelled() && !failure() && inputs.android }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 0
           ref: ${{ inputs.ref || github.ref }}
 
-      - name: Setup Node 24 (pkg)
-        uses: actions/setup-node@v4
+      - name: Download the yuri-sync binaries
+        uses: actions/download-artifact@v8
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: ts/package-lock.json
-
-      - name: Cache pkg binaries
-        uses: actions/cache@v4
-        with:
-          path: ~/.pkg-cache
-          key: pkg-cache-node22-${{ runner.os }}
-
-      - name: Pre-fetch pkg base binaries
-        run: |
-          # pkg's own undici fetch silently fails on GitHub runners; curl works.
-          mkdir -p ~/.pkg-cache/v3.6
-          for t in linux-x64 win-x64 macos-x64; do
-            f=~/.pkg-cache/v3.6/fetched-v22.23.2-$t
-            [ -f "$f" ] || curl -fsSL --retry 3 "https://github.com/yao-pkg/pkg-fetch/releases/download/v3.6/node-v22.23.2-$t" -o "$f"
-            chmod +x "$f"
-          done
+          name: yuri-sync-binaries
+          path: ts/dist/binaries
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -307,67 +285,83 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./entry.sh build apk --release
+        run: |
+          set -euo pipefail
+          test -x .build/app/assets/yuri-sync/yuri-sync
+          ./entry.sh build apk --release
 
       - name: Rename the APK
         run: |
           set -euo pipefail
-          VERSION="$(grep '^version:' dart/pubspec.yaml | cut -d' ' -f2)"
+          VERSION="${{ inputs.version }}"
+          [ -n "$VERSION" ] || VERSION="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
+          test -n "$VERSION"
           cp .build/app/build/app/outputs/flutter-apk/app-release.apk \
              "yuri-reader-${VERSION}.apk"
 
       - name: Upload the APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: yuri-reader-*.apk
 
   release:
-    name: "release out[linux=${{ needs.gate.outputs.linux }} android=${{ needs.gate.outputs.android }} flatpak=${{ needs.gate.outputs.flatpak }} publish=${{ needs.gate.outputs.publish }}]"
-    needs: [gate, build-linux, build-android]
+    name: release
+    needs: [sidecar, build-linux, build-android]
     # A status check is needed so an unselected platform (skipped build) does
-    # not skip the release; !failure() so a failed build still blocks it.
-    if: ${{ !cancelled() && !failure() && needs.gate.outputs.publish == 'true' }}
+    # not skip the release; !failure() so a failed build still blocks it, and
+    # that is what keeps a tag off a commit that did not build.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Download the Linux bundle
         if: needs.build-linux.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: linux-bundle
 
       - name: Download the APK
         if: needs.build-android.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: android-apk
 
-      - name: Name the APK after the release version
+      - name: Tag the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION="${{ needs.gate.outputs.version }}"
-          for f in yuri-reader-*.apk; do
-            [ -e "$f" ] || continue
-            [ "$f" = "yuri-reader-${VERSION}.apk" ] || mv "$f" "yuri-reader-${VERSION}.apk"
-          done
+          VERSION="${{ inputs.version }}"
+          [ -n "$VERSION" ] || VERSION="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
+          test -n "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          TAG="v${VERSION}"
+          if git ls-remote --tags --refs origin "refs/tags/$TAG" | grep -q .; then
+            # A re-pack of an already released version keeps the tag it has.
+            echo "$TAG already exists; leaving it"
+          else
+            git tag "$TAG" HEAD
+            git push origin "refs/tags/$TAG"
+            echo "tagged $(git rev-parse --short HEAD) as $TAG"
+          fi
 
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-          REPLACE: ${{ needs.gate.outputs.replace }}
+          REPLACE: ${{ inputs.replace }}
         run: |
           set -euo pipefail
-          VERSION="${{ needs.gate.outputs.version }}"
           TAG="v${VERSION}"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
               --title "Yuri-Reader $TAG" \
               --notes "Built from $(git rev-parse --short HEAD)"
           fi
@@ -391,19 +385,17 @@ jobs:
           done
 
   flatpak:
-    name: "flatpak out=${{ needs.gate.outputs.flatpak }} publish=${{ needs.gate.outputs.publish }}"
-    needs: [gate, release]
-    # A status function is required here: the platform builds upstream of
-    # `release` are skipped when unselected, and a skipped job propagates to
-    # every downstream job unless its `if` contains one. !failure() still blocks
-    # the Flatpak when a selected build actually fails.
-    if: ${{ !cancelled() && !failure() && needs.gate.outputs.publish == 'true' && needs.gate.outputs.flatpak == 'true' }}
+    name: flatpak
+    needs: [release]
+    # The builds upstream of `release` are skipped when unselected, and a
+    # skipped job propagates unless the `if` contains a status function.
+    if: ${{ !cancelled() && !failure() && inputs.flatpak }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           ref: ${{ inputs.ref || github.ref }}
@@ -449,8 +441,8 @@ jobs:
           test -n "$key_id"
           # Cache the passphrase in the agent: flatpak-builder signs through
           # gpg with no tty, so a protected key needs the passphrase preset.
-          keygrip="$(basename "$(ls "$GNUPGHOME"/private-keys-v1.d/*.key \
-            2>/dev/null | head -1)" .key)"
+          keygrip="$(basename "$(find "$GNUPGHOME"/private-keys-v1.d \
+            -name '*.key' | head -1)" .key)"
           test -n "$keygrip"
           preset="$(command -v gpg-preset-passphrase || true)"
           [ -n "$preset" ] || preset="$(find /usr/lib/gnupg /usr/libexec /usr/lib \
@@ -466,7 +458,9 @@ jobs:
         id: asset
         run: |
           set -euo pipefail
-          version="${{ needs.gate.outputs.version }}"
+          version="${{ inputs.version }}"
+          [ -n "$version" ] || version="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
+          test -n "$version"
           release="$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${version}")"
           asset='yuri-reader-linux.tar.gz'
           url="$(jq -r --arg asset "$asset" \

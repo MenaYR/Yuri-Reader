@@ -1,0 +1,310 @@
+# SPDX-License-Identifier: Apache-2.0
+name: release-bot
+
+# The bot release. It never moves the mangayomi pin: the app upstream only
+# moves by human action, and the pin is the human's record of which upstream
+# release this app is built from. What it does follow is the tracker upstream
+# (ts/vendor/malsync), which no human pins by hand.
+#
+# Gate, all of it must hold or the run builds nothing:
+#  1. the mangayomi pin is a commit the managed fork published as a tag,
+#  2. malsync's remote head has commits the recorded pointer does not have.
+#
+# Then, without committing anything yet: check the newer malsync out in this
+# run only, compile the sidecar and run the bridge checks. Only if that is green
+# is anything pushed, and what is pushed is the pubspec version with its build
+# number raised by one, plus the malsync pointer - nothing else.
+#
+# The version commit triggers release-human.yml; its gate skips a bot commit,
+# which is what stops the same version from being released twice.
+#
+# The changelog is written after the build, as its own commit: a dated versioned
+# section once the tag exists, or a line under `## Unreleased` when the build
+# failed and the version was therefore never released. It never decides what is
+# built or tagged.
+on:
+  schedule:
+    - cron: '0 2 * * *'   # daily 02:00 UTC (10:00 +0800)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# Shared with release-human.yml and pack.yml: publishing is serialised, and a
+# running release is never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+      version: ${{ steps.check.outputs.version }}
+      malsync: ${{ steps.check.outputs.malsync }}
+      malsync_count: ${{ steps.check.outputs.malsync_count }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Decide whether to release
+        id: check
+        run: |
+          set -euo pipefail
+          MANGA=dart/vendor/mangayomi
+          MAL=ts/vendor/malsync
+
+          # The pin is released only if some tag of the fork points at exactly
+          # this commit. `tag --points-at` sees only the tags a previous fetch
+          # happened to leave in the submodule, so the remote is asked instead
+          # and each tag is resolved to the commit it points at (an annotated
+          # tag is a tag object, not a commit).
+          git -C "$MANGA" fetch --tags --force origin
+          PIN="$(git -C "$MANGA" rev-parse HEAD)"
+          tagged=false
+          while read -r sha ref; do
+            [ -n "$sha" ] || continue
+            commit="$(git -C "$MANGA" rev-parse --verify -q "${sha}^{commit}" || true)"
+            if [ -n "$commit" ] && [ "$commit" = "$PIN" ]; then
+              tagged=true
+              echo "the mangayomi pin $PIN is released as $ref"
+            fi
+          done < <(git ls-remote --tags origin)
+
+          git -C "$MAL" fetch --no-tags origin master
+          MAL_PIN="$(git -C "$MAL" rev-parse HEAD)"
+          MAL_HEAD="$(git -C "$MAL" rev-parse origin/master)"
+          MAL_COUNT="$(git -C "$MAL" rev-list --count "$MAL_PIN".."$MAL_HEAD" || echo 0)"
+
+          # A build number, never a new version: a human owns the version.
+          VER="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1 | tr -d ' \r')"
+          if [ -z "$VER" ]; then
+            echo "::error::no version line in dart/pubspec.yaml"
+            exit 1
+          fi
+          BASE="${VER%%+*}"
+          BUILD=0
+          case "$VER" in *+*) BUILD="${VER##*+}" ;; esac
+          NEW_VER="${BASE}+$((BUILD + 1))"
+
+          ok=false
+          if [ "$tagged" != true ]; then
+            echo "the mangayomi pin $PIN is not a released tag; nothing to release"
+          elif [ "${MAL_COUNT:-0}" -eq 0 ]; then
+            echo "malsync is at $MAL_HEAD, the same commit the pin records; nothing to sync"
+          else
+            ok=true
+          fi
+          echo "malsync: $MAL_PIN -> $MAL_HEAD ($MAL_COUNT commits), version $VER -> $NEW_VER"
+          {
+            echo "ok=$ok"
+            echo "version=$NEW_VER"
+            echo "malsync=$MAL_HEAD"
+            echo "malsync_count=$MAL_COUNT"
+          } >> "$GITHUB_OUTPUT"
+
+  stage:
+    name: "stage v${{ needs.gate.outputs.version }}"
+    needs: gate
+    if: needs.gate.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.push.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check out the newer malsync, in this run only
+        run: |
+          git -C ts/vendor/malsync fetch --no-tags origin master
+          git -C ts/vendor/malsync checkout "${{ needs.gate.outputs.malsync }}"
+
+      - name: Setup Node 24 (pkg)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+
+      - name: Cache pkg binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.pkg-cache
+          key: pkg-cache-node22-${{ runner.os }}
+
+      - name: Pre-fetch pkg base binaries
+        run: |
+          # pkg's own undici fetch silently fails on GitHub runners; curl works.
+          mkdir -p ~/.pkg-cache/v3.6
+          for t in linux-x64 win-x64 macos-x64; do
+            f=~/.pkg-cache/v3.6/fetched-v22.23.2-$t
+            [ -f "$f" ] || curl -fsSL --retry 3 "https://github.com/yao-pkg/pkg-fetch/releases/download/v3.6/node-v22.23.2-$t" -o "$f"
+            chmod +x "$f"
+          done
+
+      - name: Build the sidecar
+        working-directory: ts
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build:binary
+          ls -l dist/binaries
+
+      # The bridge compiles against the malsync submodule, so a newer malsync
+      # that removes or renames anything it calls has to fail here rather than
+      # ship. npm test builds and runs the test suite.
+      - name: Run the bridge checks
+        working-directory: ts
+        run: npm test
+
+      # Handed to the build so the sidecar is not compiled a second time.
+      - name: Upload the sidecar
+        uses: actions/upload-artifact@v7
+        with:
+          name: yuri-sync-binaries
+          path: ts/dist/binaries/
+
+      - name: Commit the version and the malsync pointer
+        id: push
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          MALSYNC: ${{ needs.gate.outputs.malsync }}
+        run: |
+          set -euo pipefail
+          sed -i "s/^version: .*/version: $VERSION/" dart/pubspec.yaml
+          grep -qx "version: $VERSION" dart/pubspec.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Nothing else rides along: the release is this commit, and the
+          # changelog is its own commit after the build.
+          git add dart/pubspec.yaml ts/vendor/malsync
+          SEQ="$(git log --format=%s --grep="^Bot$(date -u +%Y%m%d)" | wc -l)"
+          TITLE="Bot$(date -u +%Y%m%d)$(printf '%03d' "$SEQ")"
+          git commit -m "$TITLE" -m "malsync @ $MALSYNC, version $VERSION"
+          git push origin HEAD:refs/heads/dev
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: "build v${{ needs.gate.outputs.version }}"
+    needs: [gate, stage]
+    if: needs.gate.outputs.ok == 'true'
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.gate.outputs.version }}
+      ref: ${{ needs.stage.outputs.commit }}
+      sidecar: false
+      linux: true
+      android: true
+      flatpak: true
+
+  # A version bump alone cannot break the app, so a failed build on a commit
+  # that changed no Dart file means the failure is not the code's: say so in the
+  # job name instead of letting it look like an ordinary platform failure.
+  weird-fail:
+    name: "weird fail: no code change fail"
+    needs: [stage, build]
+    if: ${{ !cancelled() && needs.build.result == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.stage.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Compare with the previous release
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin
+          PREV="$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
+          if [ -z "$PREV" ]; then
+            echo "no previous release tag; nothing to compare, so this is not weird"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only "$PREV" HEAD -- dart/ | grep -c '\.dart$' || true)"
+          if [ "${CHANGED:-0}" -gt 0 ]; then
+            echo "$CHANGED Dart file(s) changed since $PREV; an ordinary build failure"
+            exit 0
+          fi
+          echo "::error::the build failed, yet no Dart file changed since $PREV"
+          echo "::error::nothing in this commit can explain it; look at the failure itself"
+          exit 1
+
+  changelog:
+    name: changelog
+    needs: [gate, stage, build]
+    # A failed build still gets its line: the commit stays on dev (it is not
+    # reverted), so what it carries has to be documented.
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Write the entry
+        env:
+          RESULT: ${{ needs.build.result }}
+          VERSION: ${{ needs.gate.outputs.version }}
+          MALSYNC_COUNT: ${{ needs.gate.outputs.malsync_count }}
+        run: |
+          set -euo pipefail
+          BULLET="- Synced ${MALSYNC_COUNT} commits from [malsync](https://github.com/MALSync/MALSync)"
+          if [ "$RESULT" != "success" ]; then
+            BULLET="${BULLET}; v${VERSION} did not build"
+          fi
+          python3 - "$RESULT" "$VERSION" "$(date -u +%Y-%m-%d)" "$BULLET" <<'PY'
+          import sys
+
+          result, version, date, bullet = sys.argv[1:5]
+          path = "CHANGELOG.md"
+          lines = open(path, encoding="utf-8").read().splitlines()
+          first = next(i for i, line in enumerate(lines) if line.startswith("## "))
+          if result == "success":
+              # The tag exists, so this version is released: its own section.
+              lines[first:first] = [
+                  f"## Version {version}", "", f"### [{date}]", "",
+                  "#### Bot", bullet, "",
+              ]
+          else:
+              # `## Unreleased` is permanent. Use the one that is there and never
+              # add a second.
+              unreleased = next((i for i, l in enumerate(lines) if l == "## Unreleased"), None)
+              if unreleased is None:
+                  lines[first:first] = ["## Unreleased", ""]
+                  unreleased = first
+              lines[unreleased + 2:unreleased + 2] = [
+                  f"### [{date}]", "", "#### Bot", bullet, "",
+              ]
+          open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          PY
+          git diff --stat -- CHANGELOG.md
+
+      - name: Commit the changelog
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          RESULT: ${{ needs.build.result }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          SEQ="$(git log --format=%s --grep="^Bot$(date -u +%Y%m%d)" | wc -l)"
+          TITLE="Bot$(date -u +%Y%m%d)$(printf '%03d' "$SEQ")"
+          git commit -m "$TITLE" -m "changelog: v$VERSION $RESULT"
+          git push origin HEAD:refs/heads/dev

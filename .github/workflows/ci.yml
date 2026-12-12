@@ -2,10 +2,10 @@
 name: ci
 
 # Pure CI: verifies the composed app analyzes cleanly on every human push to
-# dev. It never builds and never touches a release: release.yml has no push
-# trigger and only builds when upstream-sync asks it to (or by hand). Bot sync
-# commits are skipped (see the job condition below); upstream-sync runs its own
-# analysis and release.
+# dev. It never builds and never touches a release: a release is made by
+# release-human.yml (and release-bot.yml), whose own gates decide. Bot commits
+# are skipped (see the job condition below) because they are built, released
+# and verified by the workflow that pushed them.
 
 on:
   push:
@@ -25,10 +25,9 @@ concurrency:
 
 jobs:
   analyze:
-    # Bot sync commits are analyzed and released by upstream-sync, so running
-    # here would spend a second run. The bot also puts GitHub's skip marker in
-    # its commit message, which stops this workflow from being triggered at
-    # all; this check covers a bot commit pushed without it.
+    # Bot commits are pushed by release-bot.yml, which tests the bridge before
+    # pushing and then builds the app, so analyzing them here would spend a
+    # second run for a decision that run has already made.
     if: github.event.head_commit.author.name != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
