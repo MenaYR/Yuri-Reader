@@ -5,6 +5,9 @@
 ### [2026-12-12]
 
 #### Changed
+- Progress you read goes to every tracking service you are signed in to, not
+  only the one the list is read from, and one service refusing no longer stops
+  the others
 - The MAL-Sync list is laid out like MAL-Sync's own: a search field in the
   header, the anime/manga switch, refresh, sort and grid/list controls on one
   row, state chips, and covers or rows carrying their progress

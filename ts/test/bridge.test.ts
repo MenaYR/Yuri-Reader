@@ -107,6 +107,68 @@ test('a write below the known progress is refused, and the service is not update
   assert.equal(await track.writeProgress(single, 10, definitions.status.Completed, 8), false);
 });
 
+test('a write reaches every signed-in service, and one refusal does not stop the rest', async (t) => {
+  // Signing in to a second service used to do nothing but switch which list the
+  // app showed, so progress read on one account never reached the other. Both
+  // sign-ins now get the same chapter, and one of them refusing (expired token,
+  // no network) is one line in the reply rather than an end to the write.
+  const before = {
+    mal: settings.handleSettingsGet({ key: 'malToken' }).value,
+    anilist: settings.handleSettingsGet({ key: 'anilistToken' }).value,
+  };
+  t.after(() => {
+    settings.handleSettingsSet({ key: 'malToken', value: before.mal });
+    settings.handleSettingsSet({ key: 'anilistToken', value: before.anilist });
+  });
+  settings.handleSettingsSet({ key: 'malToken', value: 'signed-in' });
+  settings.handleSettingsSet({ key: 'anilistToken', value: 'signed-in' });
+
+  const signedIn = track.signedInProviders('manga');
+  assert.ok(signedIn.includes('MAL'), 'MyAnimeList was not found signed in');
+  assert.ok(signedIn.includes('ANILIST'), 'AniList was not found signed in');
+
+  const written: string[] = [];
+  const entry = (name: string, refusal?: string) => ({
+    shortName: name,
+    update: async () => {},
+    isOnList: () => false,
+    getEpisode: () => 0,
+    setEpisode: () => {},
+    setStatus: () => {},
+    handleScoreCheckbox: () => {},
+    getStatus: () => definitions.status.Watching,
+    getScore: () => 0,
+    getTitle: () => 'A Title',
+    getUrl: () => 'https://myanimelist.net/manga/1',
+    getVolume: () => 0,
+    getTotalVolumes: () => 0,
+    getTotalEpisodes: () => 10,
+    sync: async () => {
+      if (refusal) throw new Error(refusal);
+      written.push(name);
+    },
+  });
+
+  const outcomes = await track.trackEach(
+    [
+      { provider: 'MyAnimeList', entry: () => entry('MAL') },
+      { provider: 'AniList', entry: () => entry('AniList', 'Please authenticate with AniList') },
+      { provider: 'Kitsu', entry: () => entry('Kitsu') },
+    ],
+    5,
+    undefined,
+    undefined,
+    'manga',
+  );
+
+  assert.deepEqual(written.sort(), ['Kitsu', 'MAL']);
+  assert.deepEqual(
+    outcomes.map(outcome => outcome.status),
+    ['added', 'failed', 'added'],
+  );
+  assert.match(String(outcomes[1].message), /authenticate/);
+});
+
 test('the service keeps its files in the folder it is told', () => {
   // A phone has no home directory the app may write to, so the folder comes
   // from the environment and is created there. Loaded in a child process: the
