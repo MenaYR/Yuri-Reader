@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:yuri_reader/models/sync_report.dart';
 import 'package:yuri_reader/router/router.dart';
 
 /// The manga completion percentage (MAL-Sync's `mangaCompletionPercentage`,
@@ -19,14 +20,24 @@ VoidCallback? _activeConfirmCancel;
 /// on error), white 14px text, `padding: 14px 24px`, `border-radius: 2px`, with
 /// the pink `Undo` / `Wrong?` buttons under it when a sync can be undone. It
 /// slides down over 800ms, stays 4s, then collapses to an 8px sliver.
+///
+/// [report] adds one short line per service the write reached, and turns the
+/// bar red with the first reason when every one of them failed.
 void showMalSyncFlash(
   String message, {
   bool error = false,
+  SyncReport? report,
   VoidCallback? onUndo,
   VoidCallback? onWrong,
 }) {
   final overlay = navigatorKey.currentState?.overlay;
   if (overlay == null) return;
+  // The write answered but wrote nothing: the bar says why, once.
+  final allFailed = report?.allFailed ?? false;
+  final shownMessage = allFailed
+      ? '$message\n${report?.firstReason ?? ''}'
+      : message;
+  final details = allFailed ? const <String>[] : report?.lines ?? const [];
   late OverlayEntry entry;
   // One take-down only: the buttons remove the bar at once so a second bar
   // does not stack over it, and the timer's own take-down then finds it gone.
@@ -39,8 +50,9 @@ void showMalSyncFlash(
 
   entry = OverlayEntry(
     builder: (context) => MalSyncFlashBar(
-      message: message,
-      error: error,
+      message: shownMessage,
+      error: error || allFailed,
+      details: details,
       onUndo: onUndo == null
           ? null
           : () {
@@ -85,12 +97,16 @@ class MalSyncFlashBar extends StatefulWidget {
     required this.message,
     required this.onDone,
     this.error = false,
+    this.details = const [],
     this.onUndo,
     this.onWrong,
   });
 
   final String message;
   final bool error;
+
+  /// One short line per service the sync reached, under the message.
+  final List<String> details;
   final VoidCallback? onUndo;
   final VoidCallback? onWrong;
   final VoidCallback onDone;
@@ -146,6 +162,20 @@ class _MalSyncFlashBarState extends State<MalSyncFlashBar> {
               height: 17 / 14,
             ),
           ),
+          for (final line in widget.details)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                line,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  height: 17 / 12,
+                ),
+              ),
+            ),
           if (hasButtons)
             Padding(
               padding: const EdgeInsets.only(top: 10),

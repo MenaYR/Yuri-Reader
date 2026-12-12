@@ -5,6 +5,8 @@
 ### [2026-12-12]
 
 #### Changed
+- The bar after a sync names each tracking service it reached and what that
+  service did, instead of showing one line for one of them
 - Progress you read goes to every tracking service you are signed in to, not
   only the one the list is read from, and one service refusing no longer stops
   the others

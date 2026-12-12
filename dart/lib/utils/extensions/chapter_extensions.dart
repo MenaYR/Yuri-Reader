@@ -9,6 +9,7 @@ import 'package:yuri_reader/main.dart';
 import 'package:yuri_reader/models/chapter.dart';
 import 'package:yuri_reader/models/download.dart';
 import 'package:yuri_reader/models/manga.dart';
+import 'package:yuri_reader/models/sync_report.dart';
 import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/modules/manga/detail/providers/track_state_providers.dart';
@@ -509,6 +510,8 @@ extension ChapterExtension on Chapter {
         : '$title\n${parts.join(' | ')}';
     showMalSyncFlash(
       message,
+      // One line per service the write reached.
+      report: SyncReport.read(result),
       // A refused write has nothing to undo.
       onUndo: result['status'] == 'stale' ? null : () => _undoSync(result),
       // The correction sheet wants the title the entry belongs to, which is
