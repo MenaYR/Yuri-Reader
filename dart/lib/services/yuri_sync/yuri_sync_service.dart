@@ -110,9 +110,11 @@ class YuriSyncService {
     await _call('settings.set', {'key': key, 'value': value});
   }
 
-  /// Sign the sync service out of [provider], which is malsync's own sign-out:
-  /// it clears that provider's sign-in and nothing else. The bridge refuses
-  /// when the provider is not the one it is set to.
+  /// Sign the sync service out of [provider]: malsync's own sign-out, which
+  /// runs that provider's `deauth()` and clears that service's sign-in and
+  /// nothing else. The provider is named by the caller, so any service can be
+  /// forgotten whether or not the bridge is set to it; a name the engine does
+  /// not know is refused.
   Future<void> authLogout(String provider) async {
     final response = await _call('auth.logout', {'provider': provider});
     if (response['error'] != null) {

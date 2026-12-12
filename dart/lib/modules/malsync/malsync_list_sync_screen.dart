@@ -79,7 +79,11 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
     final name = trackInfos(service.syncId).$2;
     setState(() => _busy.add(service.syncId));
     try {
-      await _signOutOfBridge(service);
+      // Each row names its own service, which is what the bridge clears; it
+      // no longer has to be the one the bridge is set to. Trakt is not one of
+      // its services, so only this app's stored account is forgotten there.
+      final provider = service.bridgeProvider;
+      if (provider != null) await YuriSyncService().authLogout(provider);
       // Last, so a refused sign-out above leaves the row as it was.
       await trackRepository.deletePreference(service.syncId);
     } catch (error) {
@@ -92,23 +96,6 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
     } finally {
       if (mounted) setState(() => _busy.remove(service.syncId));
     }
-  }
-
-  /// The bridge's own sign-out, for the one service it is set to: its call
-  /// clears that provider and refuses any other, so a service it is not set to
-  /// has no sign-in there to forget.
-  Future<void> _signOutOfBridge(TrackerProviders service) async {
-    final provider = service.bridgeProvider;
-    if (provider == null) return;
-    final bridge = YuriSyncService();
-    final settings = await bridge.settingsList();
-    final mode = '${settings['syncMode'] ?? ''}'.toUpperCase();
-    // MyAnimeList's two sync modes share its one token.
-    if (mode != provider.toUpperCase() &&
-        !(provider == 'mal' && mode == 'MALAPI')) {
-      return;
-    }
-    await bridge.authLogout(provider);
   }
 
   /// The service's own flow, unchanged. Kitsu is the one that asks for a
