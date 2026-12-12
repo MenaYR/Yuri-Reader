@@ -23,15 +23,9 @@ asks for them on this block and nowhere else, it does not ask at all.
 
 ## Why it differs
 
-Signing in happens in the app's own tracking settings (More > Settings >
-Tracking), where each service has a row. Signing in to MAL or AniList there
-also signs the sync layer in, so this block must not offer a second sign-in
+Signing in happens on the list sync screen, which lists each service with its
+own row (see [List sync](list-sync.md)), so this block offers no second sign-in
 for the same account.
-
-Signing in to the other services (Kitsu, Simkl, Shikimori, MangaBaka) in that
-list does not reach the sync layer, and the sync layer has no sign-in from the
-app for them yet. Choosing one of them as the sync service therefore leaves it
-signed out, and Logout does not appear.
 
 A letter stands in for the picture because the picture comes from the service
 and the app never asks it.

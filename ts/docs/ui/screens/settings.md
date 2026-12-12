@@ -19,10 +19,13 @@ The app's screen is described below; each section has its own page under
 
 ## What the app does
 
-The account block at the top, then three sections, then Appearance:
+The account block at the top, then three sections, then two rows that open
+something else:
 
 - **Tracking**, **Progress**, **Titles and tags**, each opening a page of
   switches, choices and numbers;
+- **List sync**, which lists the services and signs each one in, so your
+  progress reaches all of them;
 - **Appearance**, which opens the app's own appearance screen rather than a
   page inside the MAL-Sync screens.
 
@@ -33,8 +36,7 @@ A row that cannot be saved puts itself back and says so.
 Only the sections whose settings change something inside the app are listed.
 The sections that tune a web page (what MAL-Sync adds to someone else's page,
 quick links, its video overlay, the popup's size, browser permissions, custom
-domains, the background list copy) are left out instead of being shown as
-switches that would do nothing.
+domains) are left out instead of being shown as switches that would do nothing.
 
 The rows of MAL-Sync's Tracking section are regrouped by what they change:
 tracking itself stays in Tracking, the reader and auto-tracking rows move to

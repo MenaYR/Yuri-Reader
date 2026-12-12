@@ -18,11 +18,12 @@ lists them. The settings screen itself is at
 | [Permissions](permissions.md) | which sites the browser let it read | none | skipped |
 | [Custom domains](custom-domains.md) | one more site to read | none | skipped |
 | [Chibi repositories](chibi-repositories.md) | experimental page scripts | none | skipped |
-| [List sync](list-sync.md) | copying entries between services | none | skipped |
+| [List sync](list-sync.md) | which services your progress reaches | its own screen, from MAL-Sync settings | adapted |
 | [Discord Rich Presence](discord.md) | what Discord shows while you use it | the app's own presence, in General | adapted |
 | [Miscellaneous](miscellaneous.md) | interface language, tags, cache | none | skipped |
 | [Support and community](about-links.md) | links to the project's pages | none | skipped |
 
 Two sections are not simply gone. Tracking and Streaming sites had their
-settings moved into other pages, and Theming and Discord Rich Presence point
-at the app's own screens; those four pages say where their settings went.
+settings moved into other pages, and Theming, List sync and Discord Rich
+Presence point at the app's own screens; those five pages say where their
+settings went.

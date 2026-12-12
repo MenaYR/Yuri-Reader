@@ -29,10 +29,10 @@ The other rows are not gone, they are on the page they change:
 
 ## Why it differs
 
-The sign-in rows are left out because the app's own tracking settings already
-sign these services in, and signing in twice would mean two accounts to sign
-out of later. The second service picker is left out because the app tracks
-through one service at a time.
+The sign-in rows are not on this page: signing in happens on the list sync
+screen, one row per service (see [List sync](list-sync.md)). The second service
+picker is left out because your progress already goes to every service signed
+in on that screen, so there is no second service to nominate.
 
 The keys and the per-website switches belong to a browser: they are shortcuts
 on a site's page and switches for which sites the extension wakes up on. In
