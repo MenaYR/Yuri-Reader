@@ -1,24 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:isar_community/isar.dart';
 import 'package:yuri_reader/main.dart';
 import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/models/track_preference.dart';
+import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_screen.dart';
 import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
 import 'package:yuri_reader/modules/more/settings/track/widgets/track_listile.dart';
 import 'package:yuri_reader/modules/more/widgets/list_tile_widget.dart';
 import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/services/trackers/anilist.dart';
-import 'package:yuri_reader/services/trackers/kitsu.dart';
 import 'package:yuri_reader/services/trackers/local_tracker.dart';
-import 'package:yuri_reader/services/trackers/myanimelist.dart';
-import 'package:yuri_reader/services/trackers/simkl.dart';
-import 'package:yuri_reader/services/trackers/trakt_tv.dart';
 import 'package:yuri_reader/utils/extensions/build_context_extensions.dart';
-import 'package:yuri_reader/modules/more/widgets/outlined_field_decoration.dart';
 
 class TrackScreen extends ConsumerWidget {
   const TrackScreen({super.key});
@@ -70,15 +63,11 @@ class TrackScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                // MAL-Sync is the sync layer itself, not one of the tracker
-                // services: it is not a site you log in to, and it does not
-                // belong in the Services list below. It gets its own section,
-                // first, because everything else here talks to it.
+                // MAL-Sync is the sync layer itself, not a site you log in to:
+                // its row is both a marker, so it keeps its place among the
+                // trackers, and the way in to its tracked list.
                 TrackListile(
                   onTap: () async {
-                    // The row is both a marker, so MAL-Sync keeps its place in
-                    // Manage trackers, and the way in: its tracked list is
-                    // where tracking actually happens.
                     final notifier = ref.read(
                       tracksProvider(
                         syncId: TrackerProviders.malsync.syncId,
@@ -106,88 +95,19 @@ class TrackScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(
-                    left: 15,
-                    right: 15,
-                    bottom: 10,
-                    top: 5,
+                // The five services are signed in one place, from the bridge's
+                // list sync, so the row says where the sign-in happens instead
+                // of listing the sites again here.
+                ListTileWidget(
+                  title: 'List sync',
+                  subtitle: 'Sign in to AniList, Kitsu, MyAnimeList, Simkl and '
+                      'Trakt here',
+                  icon: Icons.sync,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const MalSyncListSyncScreen(),
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      Text(
-                        l10n.services,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: context.primaryColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                TrackListile(
-                  onTap: () async {
-                    await ref
-                        .read(
-                          anilistProvider(
-                            syncId: TrackerProviders.anilist.syncId,
-                            widgetRef: ref,
-                          ).notifier,
-                        )
-                        .login();
-                  },
-                  id: TrackerProviders.anilist.syncId,
-                  entries: entries,
-                ),
-                TrackListile(
-                  onTap: () => _showDialogLogin(context, ref),
-                  id: TrackerProviders.kitsu.syncId,
-                  entries: entries,
-                ),
-                TrackListile(
-                  onTap: () async {
-                    await ref
-                        .read(
-                          myAnimeListProvider(
-                            syncId: TrackerProviders.myAnimeList.syncId,
-                            itemType: null,
-                            widgetRef: ref,
-                          ).notifier,
-                        )
-                        .login();
-                  },
-                  id: TrackerProviders.myAnimeList.syncId,
-                  entries: entries,
-                ),
-                TrackListile(
-                  onTap: () async {
-                    await ref
-                        .read(
-                          simklProvider(
-                            syncId: TrackerProviders.simkl.syncId,
-                            itemType: null,
-                            widgetRef: ref,
-                          ).notifier,
-                        )
-                        .login();
-                  },
-                  id: TrackerProviders.simkl.syncId,
-                  entries: entries,
-                ),
-                TrackListile(
-                  onTap: () async {
-                    await ref
-                        .read(
-                          traktTvProvider(
-                            syncId: TrackerProviders.trakt.syncId,
-                            itemType: null,
-                            widgetRef: ref,
-                          ).notifier,
-                        )
-                        .login();
-                  },
-                  id: TrackerProviders.trakt.syncId,
-                  entries: entries,
                 ),
                 SwitchListTile(
                   value: entries.any(
@@ -229,11 +149,6 @@ class TrackScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                ListTileWidget(
-                  title: l10n.manage_trackers,
-                  icon: Icons.settings,
-                  onTap: () => context.push('/manageTrackers'),
-                ),
               ],
             );
           },
@@ -241,145 +156,4 @@ class TrackScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-Future<void> _showDialogLogin(BuildContext context, WidgetRef ref) async {
-  final passwordController = TextEditingController();
-  final emailController = TextEditingController();
-  final emailFocusNode = FocusNode();
-  final passwordFocusNode = FocusNode();
-  bool canLogin = false;
-  String errorMessage = "";
-  bool isLoading = false;
-  bool obscureText = true;
-  final l10n = l10nLocalizations(context)!;
-  void updateCanLogin() {
-    canLogin =
-        emailController.text.trim().isNotEmpty &&
-        passwordController.text.isNotEmpty;
-  }
-
-  await showDialog(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        void doLogin() async {
-          setState(() {
-            isLoading = true;
-            errorMessage = "";
-          });
-          final email = emailController.text.trim();
-          final password = passwordController.text;
-          final res = await ref
-              .read(
-                kitsuProvider(
-                  syncId: TrackerProviders.kitsu.syncId,
-                  widgetRef: ref,
-                ).notifier,
-              )
-              .login(email, password);
-          if (!res.$1) {
-            setState(() {
-              isLoading = false;
-              errorMessage = res.$2;
-            });
-          } else {
-            TextInput.finishAutofillContext();
-            if (context.mounted) {
-              Navigator.pop(context);
-            }
-          }
-        }
-
-        return AlertDialog(
-          title: Text(
-            l10n.login_into("Kitsu"),
-            style: const TextStyle(fontSize: 30),
-          ),
-          content: SizedBox(
-            height: 300,
-            width: MediaQuery.of(context).size.width,
-            child: AutofillGroup(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: TextFormField(
-                      controller: emailController,
-                      focusNode: emailFocusNode,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [
-                        AutofillHints.email,
-                        AutofillHints.username,
-                      ],
-                      autofocus: true,
-                      onChanged: (_) => setState(updateCanLogin),
-                      onFieldSubmitted: (_) => passwordFocusNode.requestFocus(),
-                      decoration: outlinedFieldDecoration(
-                        hintText: l10n.email_adress,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: TextFormField(
-                      controller: passwordController,
-                      focusNode: passwordFocusNode,
-                      obscureText: obscureText,
-                      onChanged: (_) => setState(updateCanLogin),
-                      keyboardType: TextInputType.visiblePassword,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) {
-                        if (canLogin && !isLoading) doLogin();
-                      },
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      autofillHints: const [AutofillHints.password],
-                      decoration: outlinedFieldDecoration(
-                        hintText: l10n.password,
-                        suffixIcon: IconButton(
-                          onPressed: () => setState(() {
-                            obscureText = !obscureText;
-                          }),
-                          icon: Icon(
-                            obscureText
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(errorMessage, style: const TextStyle(color: Colors.red)),
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: SizedBox(
-                      width: context.width(1),
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: (!canLogin || isLoading) ? null : doLogin,
-                        child: isLoading
-                            ? const CircularProgressIndicator()
-                            : Text(l10n.login),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
-  emailController.dispose();
-  passwordController.dispose();
-  emailFocusNode.dispose();
-  passwordFocusNode.dispose();
 }
