@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
+import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 
@@ -259,6 +260,16 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
                   section.title,
                   () => setState(() => _page = section),
                 ),
+              // Their provider sign-ins, on a page of their own.
+              _buildSectionRow(
+                Icons.sync_alt,
+                'List sync',
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MalSyncListSyncScreen(),
+                  ),
+                ),
+              ),
               // Their theming section is this app's own appearance screen.
               _buildSectionRow(
                 Icons.palette,
