@@ -106,11 +106,41 @@ extension ChapterExtension on Chapter {
     cancelDownloads(download.id);
   }
 
-  void updateTrackChapterRead(dynamic ref) {
+  /// The automatic bump when the completion share is crossed: the engine's
+  /// reader-tracking switch turns it off, its mode keeps it for the manual
+  /// action alone, and `delay` (seconds, the way the engine counts it) waits
+  /// before an instant send. The write itself stays in
+  /// [updateTrackChapterRead], so there is still one path.
+  Future<void> autoTrackAtShare(dynamic ref) async {
+    final manga = this.manga.value;
+    if (manga == null) return;
+    Map<String, dynamic> settings;
+    try {
+      settings = await YuriSyncService().settingsList();
+    } catch (error) {
+      // No bridge to ask: keep the old behaviour and let the send path log
+      // whatever it fails on, rather than dropping the update silently here.
+      debugPrint('[TrackUpdate] tracking settings unavailable: $error');
+      updateTrackChapterRead(ref);
+      return;
+    }
+    if (settings['readerTracking'] == false) return;
+    final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
+    final mode = settings['autoTrackingMode$type'];
+    if (mode == 'manual') return;
+    if (mode == 'instant') {
+      final seconds = (settings['delay'] as num?)?.toInt() ?? 0;
+      if (seconds > 0) await Future.delayed(Duration(seconds: seconds));
+    }
+    updateTrackChapterRead(ref);
+  }
+
+  /// [manual] is the user's own send: it skips the "update progress after
+  /// reading" switch, which only turns the automatic bump off.
+  void updateTrackChapterRead(dynamic ref, {bool manual = false}) {
     if (!(ref is WidgetRef || ref is Ref)) return;
-    final updateProgressAfterReading = ref.read(
-      updateProgressAfterReadingStateProvider,
-    );
+    final updateProgressAfterReading =
+        manual || ref.read(updateProgressAfterReadingStateProvider);
     final manga = this.manga.value;
     if (kDebugMode) {
       debugPrint(

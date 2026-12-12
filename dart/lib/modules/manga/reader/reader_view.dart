@@ -39,6 +39,7 @@ import 'package:yuri_reader/modules/manga/reader/widgets/page_indicator.dart';
 import 'package:yuri_reader/modules/more/settings/reader/providers/reader_state_provider.dart';
 import 'package:yuri_reader/providers/l10n_providers.dart';
 import 'package:yuri_reader/utils/extensions/others.dart';
+import 'package:yuri_reader/utils/extensions/chapter_extensions.dart';
 import 'package:yuri_reader/utils/riverpod.dart';
 import 'package:yuri_reader/modules/manga/reader/providers/push_router.dart';
 import 'package:yuri_reader/repositories/chapter_repository.dart';
@@ -985,6 +986,26 @@ class _MangaChapterPageGalleryState
                     formatCurrentIndex: _currentIndexLabel,
                   ),
                 ),
+                // Sending the tracker by hand: the same write path as the
+                // automatic bump, for a chapter the user is not reading to
+                // the completion share.
+                if (_isView)
+                  Positioned(
+                    right: 8,
+                    bottom: 140,
+                    child: IconButton(
+                      tooltip: 'Send progress',
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black45,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => widget.chapter.updateTrackChapterRead(
+                        ref,
+                        manual: true,
+                      ),
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                    ),
+                  ),
                 ReaderAutoScrollButton(
                   isContinuousMode: readerMode.isContinuous,
                   isUiVisible: _isView,

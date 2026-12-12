@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:yuri_reader/models/chapter.dart';
@@ -172,7 +174,7 @@ class ReaderController extends _$ReaderController
         // already marked read (the reader skips read chapters otherwise).
         if (atSyncThreshold) {
           _syncThresholdFired = true;
-          chapter.updateTrackChapterRead(ref);
+          unawaited(chapter.autoTrackAtShare(ref));
         }
         if (chapter.isRead!) return;
         final autoReadDuplChap = ref.read(

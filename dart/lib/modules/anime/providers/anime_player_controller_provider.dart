@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/misc.dart';
 import 'package:yuri_reader/repositories/chapter_repository.dart';
 import 'package:yuri_reader/repositories/settings_repository.dart';
@@ -82,7 +84,7 @@ class AnimeStreamController extends _$AnimeStreamController
       // threshold must bump the tracker even when the episode is already
       // seen (the player skips seen episodes otherwise).
       if (isWatch) {
-        episode.updateTrackChapterRead(ref);
+        unawaited(episode.autoTrackAtShare(ref));
       }
       if (episode.isRead!) return;
       final ep = episode;
