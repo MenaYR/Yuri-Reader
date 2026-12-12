@@ -65,7 +65,9 @@ jobs:
               echo "skipping: $who is a bot"
             fi
           done
-          if git ls-remote --tags --refs origin "refs/tags/v${VERSION}" | grep -q .; then
+          # Capture first: a piped grep can lose a match to an early exit.
+          tags="$(git ls-remote --tags --refs origin "refs/tags/v${VERSION}")"
+          if [ -n "$tags" ]; then
             publish=false
             echo "skipping: v${VERSION} is already tagged"
           fi

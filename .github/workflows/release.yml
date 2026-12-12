@@ -342,7 +342,8 @@ jobs:
           test -n "$VERSION"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           TAG="v${VERSION}"
-          if git ls-remote --tags --refs origin "refs/tags/$TAG" | grep -q .; then
+          tags="$(git ls-remote --tags --refs origin "refs/tags/$TAG")"
+          if [ -n "$tags" ]; then
             # A re-pack of an already released version keeps the tag it has.
             echo "$TAG already exists; leaving it"
           else
@@ -370,9 +371,10 @@ jobs:
           assets=()
           [ -f yuri-reader-linux.tar.gz ] && assets+=(yuri-reader-linux.tar.gz)
           [ -f "yuri-reader-${VERSION}.apk" ] && assets+=("yuri-reader-${VERSION}.apk")
+          existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json assets -q '.assets[].name')"
           for asset in "${assets[@]}"; do
-            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-                 --json assets -q '.assets[].name' | grep -qx "$asset"; then
+            if grep -qxF "$asset" <<<"$existing"; then
               if [ "$REPLACE" = "true" ]; then
                 echo "replacing $asset on $TAG"
                 gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
