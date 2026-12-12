@@ -47,6 +47,29 @@ find "$OUT" -name "*.dart" \
     -e 's/package:mangayomi/package:yuri_reader/g' \
     -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g'
 
+# --- Extension loader ------------------------------------------------------
+# Published extensions import `package:mangayomi/bridge_lib.dart`, which is
+# their API and cannot change. Pass 1 renamed every literal in this tree,
+# including the one the interpreter would register, so the import is mapped
+# back onto this build's own name when an extension is loaded. Applied after
+# Pass 1 so the literals written here keep the upstream name on the left and
+# this build's name on the right. Idempotent; fails loudly if upstream moves
+# the call.
+python3 - "$OUT/lib/eval/dart/service.dart" <<'PYEOF'
+import sys
+path = sys.argv[1]
+text = open(path).read()
+if "replaceAll('package:mangayomi/', 'package:yuri_reader/')" in text:
+    sys.exit(0)
+old = "source.sourceCode!.replaceAll('Client(source)', 'Client()'),"
+new = ("source.sourceCode!\n"
+       "          .replaceAll('package:mangayomi/', 'package:yuri_reader/')\n"
+       "          .replaceAll('Client(source)', 'Client()'),")
+if old not in text:
+    sys.exit("error: the extension loader no longer matches the import patch")
+open(path, "w").write(text.replace(old, new, 1))
+PYEOF
+
 # --- Pass 2: platform / config files - full rename set ----------------------
 # The fork renamed app id, binary names, display names and rust symbols in
 # platform configs. Files the fork left untouched (iOS/macOS project files,
