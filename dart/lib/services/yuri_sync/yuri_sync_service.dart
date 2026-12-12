@@ -1,12 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_client.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_spawner.dart';
 
 /// Singleton service that manages the Yuri-Sync TCP process lifecycle.
 ///
-/// The service is started lazily on first use. Call [ensureInitialized]
-/// during app boot if you want eager startup.
+/// The service starts on first use; call [startInBackground] at boot so the
+/// first screen that needs it does not pay for the cold start.
 class YuriSyncService {
   YuriSyncService._();
   static final YuriSyncService _instance = YuriSyncService._();
@@ -15,6 +16,7 @@ class YuriSyncService {
   final YuriSyncSpawner _spawner = YuriSyncSpawner();
   YuriSyncClient? _client;
   Completer<void>? _starting;
+  AppLifecycleListener? _lifecycle;
 
   /// Whether the service is ready for JSON-RPC calls.
   bool get isReady => _client != null;
@@ -23,8 +25,25 @@ class YuriSyncService {
   /// it if needed.
   Future<void> get initialized => ensureInitialized();
 
+  /// Starts the service without waiting for it, for the app's boot: a cold
+  /// start must not hold up the first frame. A failure is kept quiet here and
+  /// comes back from the first call that needs the service, which starts it
+  /// again.
+  void startInBackground() {
+    unawaited(
+      ensureInitialized().catchError((Object error) {
+        debugPrint('[YuriSyncService] background start failed: $error');
+      }),
+    );
+  }
+
   /// Start the binary, connect the TCP client, and return when ready.
   Future<void> ensureInitialized() async {
+    // Detaching is the last thing the app is told before it ends, and it is
+    // the one exit path that does not run `dispose()`. The child also leaves
+    // on its own when its input pipe closes; this is the tidy version, where
+    // it can still be asked.
+    _lifecycle ??= AppLifecycleListener(onDetach: dispose);
     if (_client != null) return;
     final inFlight = _starting;
     if (inFlight != null) return inFlight.future;

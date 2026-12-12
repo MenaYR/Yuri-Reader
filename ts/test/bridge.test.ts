@@ -12,7 +12,7 @@
 import '../src/shim/index';
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -134,4 +134,37 @@ test('the service keeps its files in the folder it is told', () => {
   assert.equal(child.status, 0, child.stderr);
   assert.ok(fs.existsSync(dataDir), 'the folder it was told was not created');
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('the service exits when its app closes the input pipe', { timeout: 15000 }, async (t) => {
+  // The app holds the other end of stdin for as long as it lives, so closing
+  // it is how the service learns the app is gone. Left behind, it would keep
+  // its loopback port and the next launch would run a second one.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yurisync-'));
+  const child = spawn(
+    process.execPath,
+    [path.join(__dirname, '..', 'src', 'server.js')],
+    {
+      env: { ...process.env, YURISYNC_DATA_DIR: path.join(root, 'data') },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  );
+  t.after(() => {
+    child.kill();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  child.stderr.resume();
+
+  await new Promise<void>((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk.toString();
+      if (out.includes('READY:')) resolve();
+    });
+    child.once('exit', (code) => reject(new Error(`exited before ready (${code})`)));
+  });
+
+  const exited = new Promise<number | null>((resolve) => child.once('exit', resolve));
+  child.stdin.end();
+  assert.equal(await exited, 0);
 });

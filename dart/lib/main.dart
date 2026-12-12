@@ -251,6 +251,11 @@ Future<void> _deleteLegacyHiveCache() async {
 }
 
 Future<void> _postLaunchInit(StorageProvider storage) async {
+  // The tracker bridge takes a moment to come up, so it is started first and
+  // not waited for: boot and the first frame do not pay for the cold start. A
+  // failure here stays quiet; the first call that needs the service retries
+  // and reports it.
+  YuriSyncService().startInBackground();
   await AppLogger.init();
   // Backfills clientId on rows saved before that field existed. Runs on every
   // launch rather than gating on a version check - once caught up it's just
@@ -264,9 +269,6 @@ Future<void> _postLaunchInit(StorageProvider storage) async {
   }
   await storage.deleteBtDirectory();
   await webviewServer();
-
-  // Start the Yuri-Sync MALSync bridge in the background.
-  unawaited(YuriSyncService().ensureInitialized());
 
   // Deferred until after runApp() creates the window: on Windows,
   // WebViewEnvironment.create() needs COM initialized on a thread with an
@@ -544,6 +546,9 @@ class _MyAppState extends ConsumerState<MyApp>
       WindowGeometry.save();
     }
     MExtensionServerPlatform(ref).stopServer();
+    // The tracker child also leaves when its input pipe closes; stopping it
+    // here asks it to finish before the process goes.
+    YuriSyncService().dispose();
     _linkSubscription?.cancel();
     discordRpc?.destroy();
     stopwebviewServer();
