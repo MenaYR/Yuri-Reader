@@ -82,13 +82,34 @@ test('settings survive a round trip through the bridge', () => {
   assert.equal(typeof listed.settings, 'object');
 });
 
-test('signing out is refused for a service the bridge is not set to', async () => {
-  // Only the active service has a sign-in to forget, so a request for another
-  // one must not clear anything. AniList is checked while MAL is active: the
-  // call stops before it can touch either account's keys.
+test('signing out of a named service leaves the service the app is set to alone', async (t) => {
+  // A service may be signed out without being the one the app shows, so all of
+  // a reader's sign-ins can be cleared one by one. Only the named service's own
+  // keys go: the selected one keeps its token and refresh, and the selection
+  // itself does not move.
+  const keys = ['syncMode', 'anilistToken', 'malToken', 'malRefresh'];
+  const before = keys.map(key => settings.handleSettingsGet({ key }).value);
+  t.after(() => {
+    keys.forEach((key, i) => settings.handleSettingsSet({ key, value: before[i] }));
+  });
   settings.handleSettingsSet({ key: 'syncMode', value: 'MAL' });
-  await assert.rejects(auth.handleAuthLogout({ provider: 'anilist' }));
+  settings.handleSettingsSet({ key: 'anilistToken', value: 'signed-in' });
+  settings.handleSettingsSet({ key: 'malToken', value: 'signed-in' });
+  settings.handleSettingsSet({ key: 'malRefresh', value: 'refresh' });
+
+  const answer = await auth.handleAuthLogout({ provider: 'anilist' });
+  assert.equal(answer.status, 'ok');
+  assert.equal(settings.handleSettingsGet({ key: 'anilistToken' }).value, '');
+  assert.equal(settings.handleSettingsGet({ key: 'malToken' }).value, 'signed-in');
+  assert.equal(settings.handleSettingsGet({ key: 'malRefresh' }).value, 'refresh');
+  assert.equal(settings.handleSettingsGet({ key: 'syncMode' }).value, 'MAL');
+
+  // A service the tracker does not know is still refused.
   await assert.rejects(auth.handleAuthLogout({ provider: 'not-a-service' }));
+  // A service with no sign-in answers cleanly, and changes nothing.
+  const empty = await auth.handleAuthLogout({ provider: 'simkl' });
+  assert.equal(empty.status, 'ok');
+  assert.equal(settings.handleSettingsGet({ key: 'malToken' }).value, 'signed-in');
 });
 
 test('a write below the known progress is refused, and the service is not updated', async () => {

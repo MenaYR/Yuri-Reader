@@ -26,6 +26,8 @@
   synced, so the right match is picked straight away
 - The tracking service keeps its settings and saved logins in a folder the app
   gives it, so they save on a phone instead of failing to write
+- Signing out of a tracking service works for every service you are signed in
+  to, not only the one the list is read from, and leaves the others signed in
 
 ## Version 0.7.5
 

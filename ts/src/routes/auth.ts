@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 
 import { api } from '../shim/api';
-import { getOnlyList } from '../../vendor/malsync/src/_provider/listFactory';
+import { getListbyType } from '../../vendor/malsync/src/_provider/listFactory';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 
 const authUrls: Record<string, string> = {
@@ -80,30 +80,35 @@ interface Deauthable {
   deauth(): void | Promise<unknown>;
 }
 
-/// The original's sign out: its settings screen calls the active provider's own
+/// The original's sign out: the settings screen calls a provider's own
 /// `deauth()`, which clears that provider's keys and nothing else - the sync
 /// mode stays, and no entry, list or cache is touched.
 ///
-/// A request for a service the bridge is not set to is refused: there is no
-/// sign-in of that name to forget, and signing out of it would leave the
-/// bridge's own account untouched.
+/// The provider may be named, so each service's own sign-in can be forgotten
+/// while the others stay signed in. Without a name it is the service the app is
+/// set to, as before. A service the engine does not know is refused; one with no
+/// sign-in still answers, because there is simply nothing to clear.
 export async function handleAuthLogout(
   params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const provider = params.provider as string;
-  const mode = providerModes[provider];
-  if (!mode) throw new Error(`Unknown provider: ${provider}`);
+  const requested = params.provider as string | undefined;
+  if (requested && !providerModes[requested]) throw new Error(`Unknown provider: ${requested}`);
 
-  const active = api.settings.get('syncMode');
-  // MyAnimeList's two modes share its token (see listFactory's MAL and MALAPI).
-  const activeModes = provider === 'mal' ? ['MAL', 'MALAPI'] : [mode];
-  if (!activeModes.includes(active)) {
-    throw new Error(`${provider} is not the active service (${active})`);
-  }
+  const active = api.settings.get('syncMode') as string;
+  // MyAnimeList's two modes share its token, so either one names it.
+  const selected =
+    active === 'MALAPI'
+      ? 'mal'
+      : Object.keys(providerModes).find(provider => providerModes[provider] === active);
+  const provider = requested || selected;
+  // Not a service with a sign-in (local list, nothing chosen): nothing to forget.
+  if (!provider) return { provider: null, status: 'ok' };
 
-  // getOnlyList builds the active provider's list without fetching any of it:
-  // signing out needs the object, not the list.
-  const list = getOnlyList(definitions.status.All, 'anime') as unknown as Deauthable;
+  // The engine's own sign-out for that service, built without fetching any list.
+  const list = getListbyType(providerModes[provider], [
+    definitions.status.All,
+    'anime',
+  ]) as unknown as Deauthable;
   await list.deauth();
   return { provider, status: 'ok' };
 }
