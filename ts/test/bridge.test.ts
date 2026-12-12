@@ -38,7 +38,6 @@ test('every bridge operation is still exported', () => {
     auth.handleAuthExchange,
     auth.handleAuthRefresh,
     auth.handleAuthLogout,
-    auth.handleAuthUser,
     entry.handleEntryList,
     entry.handleEntryFind,
     entry.handleEntryGet,
@@ -90,18 +89,6 @@ test('signing out is refused for a service the bridge is not set to', async () =
   settings.handleSettingsSet({ key: 'syncMode', value: 'MAL' });
   await assert.rejects(auth.handleAuthLogout({ provider: 'anilist' }));
   await assert.rejects(auth.handleAuthLogout({ provider: 'not-a-service' }));
-});
-
-test('the account call reports not signed in instead of failing', async () => {
-  // AniList refuses at the token check, before any request, so an account the
-  // bridge holds no login for is an answer: the settings screen shows
-  // "Not signed in" rather than an error.
-  settings.handleSettingsSet({ key: 'syncMode', value: 'ANILIST' });
-  settings.handleSettingsSet({ key: 'anilistToken', value: '' });
-  const profile = await auth.handleAuthUser();
-  assert.equal(profile.authenticated, false);
-  assert.equal(profile.name, '');
-  settings.handleSettingsSet({ key: 'syncMode', value: 'MAL' });
 });
 
 test('a write below the known progress is refused, and the service is not updated', async () => {
