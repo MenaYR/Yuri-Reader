@@ -12,6 +12,10 @@
 import '../src/shim/index';
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import test from 'node:test';
 
 import * as auth from '../src/routes/auth';
@@ -34,6 +38,7 @@ test('every bridge operation is still exported', () => {
     auth.handleAuthExchange,
     auth.handleAuthRefresh,
     auth.handleAuthLogout,
+    auth.handleAuthUser,
     entry.handleEntryList,
     entry.handleEntryFind,
     entry.handleEntryGet,
@@ -87,6 +92,18 @@ test('signing out is refused for a service the bridge is not set to', async () =
   await assert.rejects(auth.handleAuthLogout({ provider: 'not-a-service' }));
 });
 
+test('the account call reports not signed in instead of failing', async () => {
+  // AniList refuses at the token check, before any request, so an account the
+  // bridge holds no login for is an answer: the settings screen shows
+  // "Not signed in" rather than an error.
+  settings.handleSettingsSet({ key: 'syncMode', value: 'ANILIST' });
+  settings.handleSettingsSet({ key: 'anilistToken', value: '' });
+  const profile = await auth.handleAuthUser();
+  assert.equal(profile.authenticated, false);
+  assert.equal(profile.name, '');
+  settings.handleSettingsSet({ key: 'syncMode', value: 'MAL' });
+});
+
 test('a write below the known progress is refused, and the service is not updated', async () => {
   // Reading an older chapter, or opening a chapter of an entry that is already
   // Completed, must not move the account backwards. The guard sits on the one
@@ -101,4 +118,20 @@ test('a write below the known progress is refused, and the service is not update
     sync: async () => assert.fail('the service was asked to update'),
   };
   assert.equal(await track.writeProgress(single, 10, definitions.status.Completed, 8), false);
+});
+
+test('the service keeps its files in the folder it is told', () => {
+  // A phone has no home directory the app may write to, so the folder comes
+  // from the environment and is created there. Loaded in a child process: the
+  // folder is read once, when the shim is imported.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yurisync-'));
+  const dataDir = path.join(root, 'data');
+  const shim = path.join(__dirname, '..', 'src', 'shim', 'index');
+  const child = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(shim)})`], {
+    env: { ...process.env, YURISYNC_DATA_DIR: dataDir },
+    encoding: 'utf8',
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.ok(fs.existsSync(dataDir), 'the folder it was told was not created');
+  fs.rmSync(root, { recursive: true, force: true });
 });

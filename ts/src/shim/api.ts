@@ -6,7 +6,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
-const DATA_DIR = path.join(os.homedir(), '.yuri-sync');
+// Where the service keeps its two files. A phone has no home directory the
+// service may write to, so the app passes this folder; a desktop install that
+// sets nothing keeps the old ~/.yuri-sync place.
+const DATA_DIR =
+  process.env.YURISYNC_DATA_DIR || path.join(os.homedir(), '.yuri-sync');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const STORAGE_FILE = path.join(DATA_DIR, 'storage.json');
 
@@ -119,7 +123,13 @@ const langMap: Record<string, string> = {
 };
 
 function ensureDir() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (fs.existsSync(DATA_DIR)) return;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  } catch (e: any) {
+    // The folder it was told to use, and why it could not: the app shows this.
+    throw new Error(`Cannot write yuri-sync data folder ${DATA_DIR}: ${e.message}`);
+  }
 }
 
 function loadJson(file: string): any {

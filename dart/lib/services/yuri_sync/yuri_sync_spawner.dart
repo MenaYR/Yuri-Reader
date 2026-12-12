@@ -12,7 +12,28 @@ class YuriSyncSpawner {
   Future<int> start() async {
     final binaryPath = await _getBinaryPath();
 
-    _process = await Process.start(binaryPath, []);
+    // A phone session starts with no home folder and no scratch folder, so the
+    // service is told where to keep its files and where to write temporary
+    // ones. A desktop inherits the environment it already has.
+    String? workingDirectory;
+    Map<String, String>? environment;
+    if (Platform.isAndroid || Platform.isIOS) {
+      final supportDir = await getApplicationSupportDirectory();
+      final tempDir = await getTemporaryDirectory();
+      workingDirectory = supportDir.path;
+      environment = {
+        'YURISYNC_DATA_DIR': '${supportDir.path}/yuri-sync',
+        'HOME': supportDir.path,
+        'TMPDIR': tempDir.path,
+      };
+    }
+
+    _process = await Process.start(
+      binaryPath,
+      const [],
+      workingDirectory: workingDirectory,
+      environment: environment,
+    );
 
     final ready = Completer<int>();
 
