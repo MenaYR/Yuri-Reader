@@ -288,6 +288,9 @@ jobs:
         run: |
           set -euo pipefail
           test -x .build/app/assets/yuri-sync/yuri-sync
+          # AGP 9 resolves the NDK from android.ndkVersion and ignores
+          # ANDROID_NDK_HOME, but logs a line per module while it does; unset it.
+          unset ANDROID_NDK_HOME
           ./entry.sh build apk --release
 
       - name: Rename the APK
