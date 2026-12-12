@@ -443,16 +443,35 @@ jobs:
           test -n "$key_id"
           # Cache the passphrase in the agent: flatpak-builder signs through
           # gpg with no tty, so a protected key needs the passphrase preset.
-          keygrip="$(basename "$(find "$GNUPGHOME"/private-keys-v1.d \
-            -name '*.key' | head -1)" .key)"
-          test -n "$keygrip"
+          # The agent caches per keygrip, and the key build-export signs with is
+          # the signing subkey's grip, not the primary's, so every secret file
+          # gets the passphrase rather than whichever one comes first.
           preset="$(command -v gpg-preset-passphrase || true)"
           [ -n "$preset" ] || preset="$(find /usr/lib/gnupg /usr/libexec /usr/lib \
             -name gpg-preset-passphrase -type f 2>/dev/null | head -1)"
           test -n "$preset"
           gpg-connect-agent reloadagent /bye
-          printf '%s' "$YURIREADER_FLATPAK_GPG_PASSPHRASE" \
-            | "$preset" --preset "$keygrip"
+          preset_count=0
+          for f in "$GNUPGHOME"/private-keys-v1.d/*.key; do
+            [ -e "$f" ] || continue
+            printf '%s' "$YURIREADER_FLATPAK_GPG_PASSPHRASE" \
+              | "$preset" --preset "$(basename "$f" .key)"
+            preset_count=$((preset_count + 1))
+          done
+          test "$preset_count" -gt 0
+          echo "preset the passphrase for $preset_count secret key files"
+          # Prove the secret really signs before the 40 minute build: gpgme only
+          # reports "General error" when the export finally asks it to.
+          export FLATPAK_GPG_KEY_ID="$key_id"
+          printf 'flatpak signing check\n' > "$RUNNER_TEMP/gpg-signing-check"
+          if ! sign_err="$(gpg --batch --pinentry-mode loopback \
+                --local-user "$FLATPAK_GPG_KEY_ID" --detach-sign \
+                -o "$RUNNER_TEMP/gpg-signing-check.sig" \
+                "$RUNNER_TEMP/gpg-signing-check" 2>&1)"; then
+            echo "::error::the Flatpak signing secret $key_id cannot sign with the configured passphrase: $sign_err"
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/gpg-signing-check" "$RUNNER_TEMP/gpg-signing-check.sig"
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
           echo "FLATPAK_GPG_KEY_ID=$key_id" >> "$GITHUB_ENV"
 
