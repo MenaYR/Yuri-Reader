@@ -9,7 +9,26 @@ class YuriSyncSpawner {
   Process? _process;
   int? _port;
 
+  /// How long the child is given to print its `READY` line. A cold start reads
+  /// the tracker files and builds its providers in a couple of seconds; past
+  /// this it is wedged, and whatever asked for data must fail instead of
+  /// freezing on a socket that will never answer.
+  static const Duration readyTimeout = Duration(seconds: 15);
+
   Future<int> start() async {
+    // Android cannot execute the desktop sidecar, so the runtime started
+    // inside the app process takes its place and reports the same port.
+    if (Platform.isAndroid) {
+      final supportDir = await getApplicationSupportDirectory();
+      const channel = MethodChannel('com.mena.yurireader.libnode');
+      final port = await channel.invokeMethod<int>('start', {
+        'script': '${supportDir.path}/nodejs-project/dist/src/server.js',
+        'dataDir': '${supportDir.path}/yuri-sync',
+      });
+      _port = port;
+      return _port!;
+    }
+
     final binaryPath = await _getBinaryPath();
 
     // A phone session starts with no home folder and no scratch folder, so the
@@ -94,7 +113,20 @@ class YuriSyncSpawner {
       }),
     );
 
-    return ready.future;
+    // The child is told to keep stdin open: it is its watchdog, and the only
+    // sign it gets that the app is gone. Nothing writes to it, and it must
+    // never be closed from this side.
+    try {
+      return await ready.future.timeout(readyTimeout);
+    } on TimeoutException {
+      // A child that missed its deadline is taken down rather than left
+      // holding a port, and the next call starts a fresh one.
+      ready.future.ignore();
+      stop();
+      throw Exception(
+        'Yuri-Sync did not report ready within ${readyTimeout.inSeconds}s',
+      );
+    }
   }
 
   /// Completes when the service process ends, so a caller can stop waiting on
@@ -142,9 +174,29 @@ class YuriSyncSpawner {
   }
 
   void stop() {
-    _process?.kill();
+    final process = _process;
     _process = null;
     _port = null;
+    if (process == null) return;
+    // The service shuts down on this signal, but one that wedged before it
+    // could install a handler has to be taken down for real: otherwise it
+    // survives the app with its port and its sign-in.
+    process.kill();
+    unawaited(
+      process.exitCode.then((_) {}).timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {
+          try {
+            process.kill(ProcessSignal.sigkill);
+          } on ProcessException catch (error) {
+            debugPrint(
+              '[YuriSyncService] ${DateTime.now().toIso8601String()} '
+              'could not stop a wedged service: $error',
+            );
+          }
+        },
+      ),
+    );
   }
 
   int? get port => _port;
