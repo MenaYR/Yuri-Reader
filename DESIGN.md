@@ -15,7 +15,9 @@ ts/                      my ts bridge + its upstream
 .scripts/post_build.sh         bundles libmpv into a Linux release bundle
 entry.sh                       any Flutter command, against the prepared tree
 entry.ps1                      Windows wrapper around entry.sh
-.github/workflows/upstream-sync.yml   sync bot
+.github/workflows/release-human.yml   human release: tag when the version has none
+.github/workflows/release-bot.yml     bot release: tracker sync only
+.github/workflows/release.yml         the platform builds both call
 ...
 ```
 
@@ -54,13 +56,11 @@ entry.ps1                      Windows wrapper around entry.sh
 - **`pack.yml`** is the manual dispatcher: tick `linux` / `android` / `flatpak`,
   optionally name a `version` and a `ref`, and tick `replace` to overwrite that
   release's assets.
-- **`upstream-sync.yml`** (the bot) only syncs: bump submodules -> sync
-  dependency manifests (`.scripts/build/sync-deps.sh` copies mangayomi's pubspec.yaml
-  and re-applies the 6 fork substitutions: name, version, rust_lib name,
-  yuri-sync asset, app name, repo URLs) -> `flutter analyze` as the green/red
-  gate -> changelog -> commit `BotYYYYMMDDnnn` -> push to `dev`. Both
-  submodules are bumped: the app only to a newer release's exact commit, the
-  tracker to its branch head. The changelog step records its entry under a fresh
-  `#### Bot` heading in the pending `## Unreleased` section without bumping or
-  releasing; when the newest section is already a version (`## Version X`), it
-  bumps the next build number and lets the bot release publish it.
+- **`release-bot.yml`** (daily) never moves the upstream pin. It releases only
+  when that pin is a fork tag and the tracker submodule has newer commits: it
+  stages the newer tracker in the run only, builds the sidecar and runs its
+  checks, then commits the tracker pointer and the next build number and builds
+  the app reusing that sidecar, tagging the result. A failed app build keeps
+  that commit and records its line under the permanent `## Unreleased`; a
+  successful one adds the versioned section in a separate commit after the tag
+  exists, so a version never appears in the changelog without a tag.

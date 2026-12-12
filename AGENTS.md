@@ -75,9 +75,10 @@ item that names the upstream commits it synced.
   happens when `dart/pubspec.yaml` names a version that has no tag: the tag is
   the record, and the changelog is documentation only.
 - Each bot update bumps only the last place: `0.1.0` -> `0.1.0+1` -> `0.1.0+2`
-- A **failed sync** commits the upstream bump with the changelog marked
-  `## Unreleased` and no version bump; a human names the version later (the bot
-  never renames `## Unreleased` itself)
+- The bot never moves the upstream pin and never renames a released section. A
+  bot release commits the tracker pointer and the next build number; a failed
+  app build records its line under `## Unreleased`, a successful one adds a
+  `## Version X` section in a separate commit after the tag exists
 - Do not change the version, only add under `## Unreleased`, unless explicit approved 
   to move to the next version.
 
