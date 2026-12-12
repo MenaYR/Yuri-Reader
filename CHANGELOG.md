@@ -1,5 +1,20 @@
 # Yuri-Reader - Change Log
 
+## Unreleased
+
+## Version 0.7.5
+
+### [2026-12-12]
+
+#### Fixed
+- Extensions added from a repository open their pages: the import they are
+  written against is resolved to this app's own name when the extension is
+  loaded, so a source installs and runs instead of showing nothing
+- A source sitting behind a Cloudflare browser check is no longer treated as an
+  empty catalogue: the check is answered once per site, the answer is reused,
+  and a check that still cannot be cleared says so instead of showing no
+  results
+
 ## Version 0.7.4+1
 
 ### [2026-12-11]

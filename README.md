@@ -1,7 +1,7 @@
 # Yuri-Reader
 
 A manga/anime reader app built on
-[Mangayomi](https://github.com/mangayomi-forked/mangayomi-forked-legacy), a
+[Mangayomi](https://github.com/mangayomi-forked/mangayomi-forked), a
 long-lived fork of the upstream app kept at the layout from before its later
 module reorganisation, with [MALSync](https://github.com/MALSync/MALSync)-based
 tracking.

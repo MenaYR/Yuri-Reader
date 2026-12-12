@@ -4,7 +4,7 @@
 
 1. **mangayomi part** - upstream app (submodule `dart/vendor/mangayomi`,
    Apache-2.0). The pin is the legacy fork,
-   `https://github.com/mangayomi-forked/mangayomi-forked-legacy`, which stays at
+   `https://github.com/mangayomi-forked/mangayomi-forked`, which stays at
    the layout from before the upstream's later module reorganisation
    (`shiori`/`material_ui`). The overlay targets that layout; it is not ported to
    the reorganised upstream.
