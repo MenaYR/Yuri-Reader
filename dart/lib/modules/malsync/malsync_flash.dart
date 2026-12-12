@@ -22,7 +22,8 @@ VoidCallback? _activeConfirmCancel;
 /// slides down over 800ms, stays 4s, then collapses to an 8px sliver.
 ///
 /// [report] adds one short line per service the write reached, and turns the
-/// bar red with the first reason when every one of them failed.
+/// bar red with the first reason when every one of them failed. `Undo` is left
+/// off when the reply shows no service was written to.
 void showMalSyncFlash(
   String message, {
   bool error = false,
@@ -34,6 +35,9 @@ void showMalSyncFlash(
   if (overlay == null) return;
   // The write answered but wrote nothing: the bar says why, once.
   final allFailed = report?.allFailed ?? false;
+  // Nothing written means nothing to undo; a reply with no report (an older
+  // bridge) is left as it was. `Wrong?` stays either way.
+  final canUndo = report?.wrote ?? true;
   final shownMessage = allFailed
       ? '$message\n${report?.firstReason ?? ''}'
       : message;
@@ -53,7 +57,7 @@ void showMalSyncFlash(
       message: shownMessage,
       error: error || allFailed,
       details: details,
-      onUndo: onUndo == null
+      onUndo: onUndo == null || !canUndo
           ? null
           : () {
               takeDown();

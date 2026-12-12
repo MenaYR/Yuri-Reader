@@ -485,7 +485,7 @@ extension ChapterExtension on Chapter {
     final status = (result['entryStatus'] as num?)?.toInt() ?? 0;
     final volume = (result['volume'] as num?)?.toInt() ?? 0;
     final totalVolumes = (result['totalVolumes'] as num?)?.toInt() ?? 0;
-    final episode = (result['episode'] as num?)?.toInt() ?? 0;
+    final episode = (result['progress'] as num?)?.toInt() ?? 0;
     final totalEpisodes = (result['totalEpisodes'] as num?)?.toInt() ?? 0;
     final score = (result['score'] as num?)?.toInt() ?? 0;
 
@@ -499,7 +499,12 @@ extension ChapterExtension on Chapter {
     }
     if (episode > 0) {
       final label = type == 'anime' ? 'Episode:' : 'Chapter:';
-      parts.add('$label $episode/${totalEpisodes > 0 ? totalEpisodes : '?'}');
+      // The entry's total is not always known: then the number stands alone.
+      parts.add(
+        totalEpisodes > 0
+            ? '$label $episode/$totalEpisodes'
+            : '$label $episode',
+      );
     }
     if (scoreSet && score > 0) parts.add('Your Score: $score');
 

@@ -15,6 +15,10 @@
   row, state chips, and covers or rows carrying their progress
 
 #### Fixed
+- The bar after a sync shows the chapter or episode number, and its total when
+  the tracking service knows it, instead of leaving that half of the line empty
+- Undo on that bar is offered only when the sync actually wrote something: a
+  refused or failed sync shows Wrong? alone and no button that cannot work
 - Reading an older chapter no longer moves the tracked progress backwards: a
   number at or below what the tracking service already holds is refused, and
   the app is told the entry is already there

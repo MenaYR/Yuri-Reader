@@ -88,6 +88,13 @@ class SyncReport {
     return [...all.take(3), 'and ${all.length - 3} more services'];
   }
 
+  /// A service was actually written to, so the write left something to undo.
+  bool get wrote => entries.any(
+        (entry) =>
+            entry.outcome == SyncProviderOutcome.updated ||
+            entry.outcome == SyncProviderOutcome.added,
+      );
+
   /// Every service that answered failed, with the write itself still answered.
   /// A skipped service is neutral: it was never asked to write.
   bool get allFailed {
