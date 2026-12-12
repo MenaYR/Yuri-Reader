@@ -86,3 +86,19 @@ test('signing out is refused for a service the bridge is not set to', async () =
   await assert.rejects(auth.handleAuthLogout({ provider: 'anilist' }));
   await assert.rejects(auth.handleAuthLogout({ provider: 'not-a-service' }));
 });
+
+test('a write below the known progress is refused, and the service is not updated', async () => {
+  // Reading an older chapter, or opening a chapter of an entry that is already
+  // Completed, must not move the account backwards. The guard sits on the one
+  // write path, so a lower number never reaches the service: no chapter, no
+  // status and no score are written, and no sync is made.
+  const single = {
+    isOnList: () => true,
+    getEpisode: () => 42,
+    setEpisode: () => assert.fail('an older chapter was written'),
+    setStatus: () => assert.fail('a status was written'),
+    handleScoreCheckbox: () => assert.fail('a score was written'),
+    sync: async () => assert.fail('the service was asked to update'),
+  };
+  assert.equal(await track.writeProgress(single, 10, definitions.status.Completed, 8), false);
+});

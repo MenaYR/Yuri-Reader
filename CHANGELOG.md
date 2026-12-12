@@ -9,6 +9,11 @@
   header, the anime/manga switch, refresh, sort and grid/list controls on one
   row, state chips, and covers or rows carrying their progress
 
+#### Fixed
+- Reading an older chapter no longer moves the tracked progress backwards: a
+  number at or below what the tracking service already holds is refused, and
+  the app is told the entry is already there
+
 ## Version 0.7.5
 
 ### [2026-12-12]

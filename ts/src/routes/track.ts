@@ -4,6 +4,40 @@ import { search } from '../../vendor/malsync/src/_provider/searchFactory';
 import { getSingle } from '../../vendor/malsync/src/_provider/singleFactory';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 
+/// The parts of a tracker entry one progress write touches, kept apart from the
+/// vendored class so a refused write can be checked without a network call.
+export interface ProgressEntry {
+  isOnList(): boolean;
+  getEpisode(): number;
+  setEpisode(episode: number): unknown;
+  setStatus(status: number): unknown;
+  handleScoreCheckbox(score: number): unknown;
+  sync(): Promise<void>;
+}
+
+/// Writes one progress bump, and refuses when the service already holds
+/// [progress] or more. A refusal writes nothing at all: not the chapter, not
+/// the status, not the score, and the service is not asked to update.
+///
+/// malsync's own update path refuses that write the same way (it bails when its
+/// current episode is at or past the incoming one), and this bridge has to as
+/// well: opening a chapter that is already read, or one of an entry that is
+/// already Completed, used to send that older number and move the account
+/// backwards.
+export async function writeProgress(
+  single: ProgressEntry,
+  progress: number,
+  status?: number,
+  score?: number,
+): Promise<boolean> {
+  if (single.isOnList() && single.getEpisode() >= progress) return false;
+  if (status !== undefined) single.setStatus(status);
+  if (score !== undefined) single.handleScoreCheckbox(score);
+  single.setEpisode(progress);
+  await single.sync();
+  return true;
+}
+
 export async function handleTrackAuto(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   // Nothing named means the configured service, and this call must not change
   // it: an empty mode is how malsync's search asks for whatever is set. It
@@ -39,26 +73,18 @@ export async function handleTrackAuto(params: Record<string, unknown>): Promise<
   await single.update();
 
   const wasOnList = single.isOnList();
-  if (!wasOnList) {
-    single.setStatus(definitions.status.Watching);
-  }
-  if (status !== undefined) {
-    single.setStatus(status);
-  }
-  if (score !== undefined) {
-    single.handleScoreCheckbox(score);
-  }
+  // A new entry starts as "watching"; a status the caller sent (Completed,
+  // from the "Set as completed?" answer) wins over it.
+  const statusToWrite = status ?? (wasOnList ? undefined : definitions.status.Watching);
+  const written = await writeProgress(single, progress, statusToWrite, score);
 
-  single.setEpisode(progress);
-  await single.sync();
+  // Read the entry back only after a write: the app has to know whether it
+  // landed, not just that the call did not throw. `progress` below is what the
+  // provider reports now, and `requested` is what was asked for.
+  if (written) await single.update();
 
-  // Read the entry back: the app has to know whether the write landed, not
-  // just that the call did not throw. `progress` below is what the provider
-  // reports now, and `requested` is what was asked for.
-  await single.update();
-
-  return {
-    status: wasOnList ? 'updated' : 'added',
+  const result: Record<string, unknown> = {
+    status: written ? (wasOnList ? 'updated' : 'added') : 'stale',
     title: single.getTitle(),
     url: single.getUrl(),
     progress: single.getEpisode(),
@@ -73,4 +99,10 @@ export async function handleTrackAuto(params: Record<string, unknown>): Promise<
     totalEpisodes: single.getTotalEpisodes(),
     score: single.getScore(),
   };
+  // The app shows this instead of a progress bar that would pretend to have
+  // moved: the service already holds the chapter the caller asked for, or more.
+  if (!written) {
+    result.message = `Already at or past this ${type === 'anime' ? 'episode' : 'chapter'}`;
+  }
+  return result;
 }
