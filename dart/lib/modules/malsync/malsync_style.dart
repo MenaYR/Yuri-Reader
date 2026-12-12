@@ -78,6 +78,9 @@ abstract final class MalSyncStyle {
   static const baseFontSize = 16.0;
   static const tinyText = 12.0;
   static const smallText = 14.0;
+
+  /// A list row's title, which their `DynamicFont` sets at 20px.
+  static const listTitleSize = 20.0;
   static const largeText = 24.0;
 
   /// A rounded pill, which their buttons and dropdowns use.

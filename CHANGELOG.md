@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### [2026-12-12]
+
+#### Changed
+- The MAL-Sync list is laid out like MAL-Sync's own: a search field in the
+  header, the anime/manga switch, refresh, sort and grid/list controls on one
+  row, state chips, and covers or rows carrying their progress
+
 ## Version 0.7.5
 
 ### [2026-12-12]
