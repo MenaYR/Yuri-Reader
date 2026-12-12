@@ -73,6 +73,16 @@ export async function handleTrackAuto(params: Record<string, unknown>): Promise<
   await single.update();
 
   const wasOnList = single.isOnList();
+  // What the entry held before this call. The bar's Undo puts these back
+  // instead of stepping one chapter down: a status or a score this call set
+  // otherwise stays, and chapter one would undo to zero. An entry that was
+  // not on the list is restored by removing it again.
+  const previous = {
+    onList: wasOnList,
+    progress: single.getEpisode(),
+    status: single.getStatus(),
+    score: single.getScore(),
+  };
   // A new entry starts as "watching"; a status the caller sent (Completed,
   // from the "Set as completed?" answer) wins over it.
   const statusToWrite = status ?? (wasOnList ? undefined : definitions.status.Watching);
@@ -98,6 +108,8 @@ export async function handleTrackAuto(params: Record<string, unknown>): Promise<
     totalVolumes: single.getTotalVolumes(),
     totalEpisodes: single.getTotalEpisodes(),
     score: single.getScore(),
+    // The state to restore when the bar's Undo is pressed.
+    previous,
   };
   // The app shows this instead of a progress bar that would pretend to have
   // moved: the service already holds the chapter the caller asked for, or more.

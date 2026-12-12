@@ -13,6 +13,7 @@ import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/modules/manga/detail/providers/track_state_providers.dart';
 import 'package:yuri_reader/modules/manga/reader/providers/push_router.dart';
+import 'package:yuri_reader/modules/malsync/malsync_correction.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/malsync/malsync_panel.dart';
 import 'package:yuri_reader/router/router.dart';
@@ -225,12 +226,7 @@ extension ChapterExtension on Chapter {
       );
     }
     unawaited(
-      _syncWithConfirmations(
-        manga.name!,
-        chapterNumber,
-        manga.itemType,
-        matchUrl,
-      ),
+      _syncWithConfirmations(manga, chapterNumber, matchUrl),
     );
 
     if (tracks.isEmpty || malsyncOwnsTracking) {
@@ -287,12 +283,12 @@ extension ChapterExtension on Chapter {
   /// last one. Saying no to the first skips the write; saying no to the second
   /// still bumps the progress but leaves the status reading.
   static Future<void> _syncWithConfirmations(
-    String title,
+    Manga manga,
     int chapterNumber,
-    ItemType itemType,
     String? matchUrl,
   ) async {
-    final type = itemType == ItemType.anime ? 'anime' : 'manga';
+    final title = manga.name!;
+    final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     int? total;
     int? status;
     List<Map<String, dynamic>> scoreOptions = [];
@@ -324,7 +320,7 @@ extension ChapterExtension on Chapter {
     final started = status != null && status != 0 && status != 5 && status != 7;
     if (!started) {
       final (ok, _) = await _confirmWithScore(
-        itemType == ItemType.anime ? 'Start watching?' : 'Start reading?',
+        manga.itemType == ItemType.anime ? 'Start watching?' : 'Start reading?',
       );
       if (!ok) return;
     }
@@ -346,9 +342,8 @@ extension ChapterExtension on Chapter {
     }
 
     await _syncViaYuriSync(
-      title,
+      manga,
       chapterNumber,
-      itemType,
       url: matchUrl,
       status: statusToSet,
       score: scoreToSet,
@@ -389,14 +384,14 @@ extension ChapterExtension on Chapter {
   }
 
   static Future<void> _syncViaYuriSync(
-    String title,
-    int chapterNumber,
-    ItemType itemType, {
+    Manga manga,
+    int chapterNumber, {
     String? url,
     int? status,
     int? score,
   }) async {
-    final type = itemType == ItemType.anime ? 'anime' : 'manga';
+    final title = manga.name!;
+    final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     if (kDebugMode) {
       debugPrint(
         '[MALSyncTrace] ${DateTime.now().toIso8601String()} track.auto start '
@@ -424,9 +419,7 @@ extension ChapterExtension on Chapter {
       malsyncSyncTick.value++;
       _showSyncResult(
         result,
-        title: title,
-        chapterNumber: chapterNumber,
-        itemType: itemType,
+        manga: manga,
         statusSet: status != null,
         scoreSet: score != null,
       );
@@ -438,19 +431,55 @@ extension ChapterExtension on Chapter {
     }
   }
 
+  /// Puts the entry back to what it held before the sync, using the state the
+  /// write reported: a decrement would leave a status or a score that write set
+  /// in place, and would write zero for chapter one.
+  static Future<void> _undoSync(Map<String, dynamic> result) async {
+    final url = result['url'] as String?;
+    final type = result['type'] == 'anime' ? 'anime' : 'manga';
+    final previous = result['previous'];
+    try {
+      if (url == null || url.isEmpty || previous is! Map) {
+        throw Exception('the sync did not report what it replaced');
+      }
+      final progress = (previous['progress'] as num?)?.toInt() ?? 0;
+      final status = (previous['status'] as num?)?.toInt() ?? 0;
+      final score = (previous['score'] as num?)?.toInt() ?? 0;
+      if (previous['onList'] != true) {
+        // The sync added the entry, so undoing it means removing it again.
+        await YuriSyncService().entryDelete(url: url, type: type);
+      } else {
+        await YuriSyncService().entryUpdate(
+          url: url,
+          type: type,
+          progress: progress,
+          status: status > 0 ? status : null,
+          score: score,
+        );
+      }
+      malsyncSyncTick.value++;
+    } catch (error) {
+      debugPrint(
+        '[MALSyncTrace] ${DateTime.now().toIso8601String()} undo failed '
+        'url=$url error=$error',
+      );
+      // One line, once: a failed undo must not look like it worked.
+      showMalSyncFlash('Could not undo the sync', error: true);
+    }
+  }
+
   /// The bottom pop-up after a sync, the way MAL-Sync answers a finished
   /// chapter: the title, then `Volume: X/Y | Chapter: X/Y`, then the pink
   /// `Undo` / `Wrong?` buttons.
   static void _showSyncResult(
     Map<String, dynamic> result, {
-    required String title,
-    required int chapterNumber,
-    required ItemType itemType,
+    required Manga manga,
     required bool statusSet,
     required bool scoreSet,
   }) {
     final context = navigatorKey.currentContext;
     if (context == null || !context.mounted) return;
+    final title = manga.name!;
     final type = result['type'] == 'anime' ? 'anime' : 'manga';
     final status = (result['entryStatus'] as num?)?.toInt() ?? 0;
     final volume = (result['volume'] as num?)?.toInt() ?? 0;
@@ -473,20 +502,21 @@ extension ChapterExtension on Chapter {
     }
     if (scoreSet && score > 0) parts.add('Your Score: $score');
 
-    final message = parts.isEmpty ? title : '$title\n${parts.join(' | ')}';
+    final message = result['message'] is String
+        ? '$title\n${result['message']}'
+        : parts.isEmpty
+        ? title
+        : '$title\n${parts.join(' | ')}';
     showMalSyncFlash(
       message,
-      onUndo: () => _syncViaYuriSync(
-        title,
-        chapterNumber > 1 ? chapterNumber - 1 : 0,
-        itemType,
-        url: result['url'] as String?,
-      ),
+      // A refused write has nothing to undo.
+      onUndo: result['status'] == 'stale' ? null : () => _undoSync(result),
+      // The correction sheet wants the title the entry belongs to, which is
+      // the one the reader has open: the bar carries it into the flow.
       onWrong: () {
-        debugPrint(
-          '[MALSyncTrace] wrong-match reported for $title '
-          'chapter=$chapterNumber',
-        );
+        final context = navigatorKey.currentContext;
+        if (context == null || !context.mounted) return;
+        unawaited(showMalSyncCorrection(context, manga: manga));
       },
     );
   }

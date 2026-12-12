@@ -28,13 +28,32 @@ void showMalSyncFlash(
   final overlay = navigatorKey.currentState?.overlay;
   if (overlay == null) return;
   late OverlayEntry entry;
+  // One take-down only: the buttons remove the bar at once so a second bar
+  // does not stack over it, and the timer's own take-down then finds it gone.
+  var removed = false;
+  void takeDown() {
+    if (removed) return;
+    removed = true;
+    entry.remove();
+  }
+
   entry = OverlayEntry(
     builder: (context) => MalSyncFlashBar(
       message: message,
       error: error,
-      onUndo: onUndo,
-      onWrong: onWrong,
-      onDone: () => entry.remove(),
+      onUndo: onUndo == null
+          ? null
+          : () {
+              takeDown();
+              onUndo();
+            },
+      onWrong: onWrong == null
+          ? null
+          : () {
+              takeDown();
+              onWrong();
+            },
+      onDone: takeDown,
     ),
   );
   overlay.insert(entry);
