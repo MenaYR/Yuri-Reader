@@ -13,6 +13,8 @@
 - Reading an older chapter no longer moves the tracked progress backwards: a
   number at or below what the tracking service already holds is refused, and
   the app is told the entry is already there
+- A phone build no longer carries a copy of the desktop tracker program, which
+  could never run there and only took up space
 - Undo on the bar after a sync puts the entry back as it was, status and score
   included, instead of stepping one chapter down and leaving the rest
 - Wrong? on that bar opens the correction search for the entry that was just
