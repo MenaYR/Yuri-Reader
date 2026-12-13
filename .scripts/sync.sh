@@ -10,8 +10,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="$ROOT/.build/app"
-STAMP="$ROOT/.build/.stamp"
+# A concurrent build passes its own tree; the stamp lives inside it so each
+# tree tracks its own state instead of sharing one.
+OUT="${YR_BUILD_DIR:-$ROOT/.build/app}"
+STAMP="$OUT/.stamp"
 TARGET="${1:-linux}"
 
 mkdir -p "$ROOT/.build"
