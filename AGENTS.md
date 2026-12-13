@@ -25,6 +25,11 @@ first and only when the overlay or the upstream pin changed:
 - `./entry.sh --simulate-prebuild dart` prepares the composed tree and stops
   before compiling, so `.build/app` can be read exactly as the compiler would
   see it.
+- `./entry.sh --concurrent <command>` builds in
+  `/tmp/yurireader-build-<timestamp>-<random>/.build/app` with its own data
+  folder, so several agents can run the app at once. That folder belongs to the
+  agent that created it: delete it when you are done, never touch another
+  agent's.
 - `flutter clean` is refused by the entry point: it deletes the Rust build cache and forces a full rebuild.
 
 Requirements, per platform: Flutter stable and Rust installed through **rustup**
