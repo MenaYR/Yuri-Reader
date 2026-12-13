@@ -95,13 +95,13 @@ class TrackScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                // The five services are signed in one place, from the bridge's
-                // list sync, so the row says where the sign-in happens instead
-                // of listing the sites again here.
+                // The services are signed in one place, from the bridge's list
+                // sync, so the row says where the sign-in happens instead of
+                // listing the sites again here.
                 ListTileWidget(
                   title: 'List sync',
-                  subtitle: 'Sign in to AniList, Kitsu, MyAnimeList, Simkl and '
-                      'Trakt here',
+                  subtitle: 'Sign in to AniList, Kitsu, MyAnimeList and Simkl '
+                      'here',
                   icon: Icons.sync,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
