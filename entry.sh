@@ -84,6 +84,19 @@ esac
 # point of `run` and also means a check started from another terminal waits an
 # hour for a session that may never end. A read-only command therefore waits
 # briefly and then works on the tree already composed, instead of blocking.
+# The pre-build simulation only wants the tree the compiler would read. It
+# waits briefly for the checkout, and when a `run` session holds it for as long
+# as the app stays open, it reports the tree that is already composed instead of
+# blocking for an hour.
+if [ -n "$SIMULATE" ] && [ -z "${YR_CHECKOUT_LOCKED:-}" ]; then
+  export YR_CHECKOUT_LOCKED=1
+  if ! flock -w 15 -o "$ROOT/.build.lock" "$0" --simulate-prebuild; then
+    echo "entry: a session holds the checkout lock; the tree stands as composed" >&2
+    echo "dart pre-build files are generated at $OUT"
+  fi
+  exit 0
+fi
+
 if [ -z "${YR_CHECKOUT_LOCKED:-}" ]; then
   export YR_CHECKOUT_LOCKED=1
   case "$1" in
