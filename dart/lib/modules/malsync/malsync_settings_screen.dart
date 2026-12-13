@@ -1,13 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
-import 'package:yuri_reader/modules/widgets/tracker_account_avatar.dart';
-import 'package:yuri_reader/repositories/track_repository.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
+import 'package:yuri_reader/utils/cached_network.dart';
 
 /// What a settings row can be.
 enum _Kind { toggle, choice, number }
@@ -168,18 +167,40 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     }
   }
 
-  /// The app's own tracker behind the configured sync mode, when it has one.
+  /// The bridge's answer for [_profileProvider]: the signed-in account's name,
+  /// its picture and its page, or nothing at all when that service has no
+  /// sign-in. It stays null while the answer is on its way, and the block draws
+  /// the service's own letter until it lands.
+  Map<String, dynamic>? _profile;
+
+  /// The service [_profile] answers for. Set before the question is asked, so a
+  /// rebuild does not ask again, and a stale answer for another service is
+  /// dropped rather than drawn.
+  String? _profileProvider;
+
+  /// Asks the bridge who is signed in on [provider], once per service.
   ///
-  /// That login is what holds the account's picture and readable name, and it
-  /// is the same service [_provider] signs in to. Shikimori and MangaBaka are
-  /// the bridge's own services, so nothing is stored for them here.
-  TrackerProviders? get _tracker => switch (_provider) {
-        'mal' => TrackerProviders.myAnimeList,
-        'anilist' => TrackerProviders.anilist,
-        'kitsu' => TrackerProviders.kitsu,
-        'simkl' => TrackerProviders.simkl,
-        _ => null,
-      };
+  /// The bridge holds the token and makes the request; this only asks and
+  /// draws. Nothing is awaited here: the block shows what it has now.
+  void _askProfile(String? provider) {
+    if (provider == _profileProvider) return;
+    _profileProvider = provider;
+    _profile = null;
+    if (provider == null) return;
+    unawaited(_loadProfile(provider));
+  }
+
+  Future<void> _loadProfile(String provider) async {
+    Map<String, dynamic> answer;
+    try {
+      answer = await YuriSyncService().profileGet(provider: provider);
+    } catch (e) {
+      debugPrint('[MalsyncSettings] could not read the $provider account: $e');
+      return;
+    }
+    if (!mounted || _profileProvider != provider) return;
+    setState(() => _profile = answer);
+  }
 
   /// Their account header's sign-out: the active service's own `deauth()`,
   /// which clears that login and nothing else. Nothing is kept here about the
@@ -199,6 +220,13 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       return;
     }
     if (!mounted) return;
+    // The block draws the bridge's answer, so ask for it again: that service
+    // now has no sign-in and the block has to say so instead of keeping the
+    // account it was showing.
+    setState(() {
+      _profile = null;
+      _profileProvider = null;
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Signed out of $service')),
     );
@@ -301,70 +329,67 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
   /// it - the account's picture, its own name, and the service with the
   /// sign-out line under it.
   ///
-  /// The login is watched rather than read once, so a sign-in or a sign-out
-  /// shows here without reopening the screen.
+  /// The account comes from the bridge, which holds the sign-in and the service
+  /// request; this screen only asks and draws. The question is asked once per
+  /// service, so a rebuild does not ask the service again.
   Widget _buildAccount() {
     final service = MalSyncStyle.serviceName('${_settings['syncMode'] ?? ''}');
-    final tracker = _tracker;
-    if (tracker == null) return _buildAccountBlock(service, null);
-    return StreamBuilder<List<TrackPreference>>(
-      stream: trackRepository.watchAllWithSyncId(),
-      builder: (context, snapshot) {
-        final entries = snapshot.hasData
-            ? snapshot.data!
-            : const <TrackPreference>[];
-        final stored = entries.where((entry) => entry.syncId == tracker.syncId);
-        return _buildAccountBlock(
-          service,
-          stored.isEmpty ? null : stored.first,
-        );
-      },
-    );
+    _askProfile(_provider);
+    return _buildAccountBlock(service, _profile);
   }
 
-  /// One account block: the picture when the login carries one, the service's
-  /// letter otherwise, and the account's name over the service's.
-  Widget _buildAccountBlock(String service, TrackPreference? preference) {
-    final account = preference?.accountLabel;
+  /// One account block: the picture the service holds, the first letter of the
+  /// name when only a name is known, and the service's own letter when neither
+  /// is. The account's name sits over the service's.
+  Widget _buildAccountBlock(String service, Map<String, dynamic>? profile) {
+    final name = _text(profile?['name']);
+    final picture = _text(profile?['picture']);
+    // The first letter of the account's name when the service gave one, else
+    // the service's own letter, so the block is never blank.
+    final letter = name != null
+        ? name.substring(0, 1).toUpperCase()
+        : service.isEmpty
+            ? '?'
+            : service.substring(0, 1);
     return Row(
       children: [
-        if (preference != null)
-          TrackerAccountAvatar(preference: preference, radius: 50)
-        else
-          CircleAvatar(
-            radius: 50,
-            backgroundColor: service.isEmpty
-                ? MalSyncStyle.backdrop(context)
-                : MalSyncStyle.primary,
-            child: Text(
-              service.isEmpty ? '?' : service.substring(0, 1),
-              style: TextStyle(
-                color: service.isEmpty
-                    ? MalSyncStyle.lightText(context)
-                    : Colors.white,
-                fontSize: 40,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+        CircleAvatar(
+          radius: 50,
+          backgroundColor: service.isEmpty
+              ? MalSyncStyle.backdrop(context)
+              : MalSyncStyle.primary,
+          backgroundImage: picture == null ? null : coverProvider(picture),
+          child: picture != null
+              ? null
+              : Text(
+                  letter,
+                  style: TextStyle(
+                    color: service.isEmpty
+                        ? MalSyncStyle.lightText(context)
+                        : Colors.white,
+                    fontSize: 40,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+        ),
         const SizedBox(width: 20),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                account ?? (service.isEmpty ? 'No service set' : service),
+                name ?? (service.isEmpty ? 'No service set' : service),
                 style: TextStyle(
                   color: MalSyncStyle.text(context),
                   fontSize: MalSyncStyle.largeText,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (account != null || _provider != null) ...[
+              if (name != null || _provider != null) ...[
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    if (account != null)
+                    if (name != null)
                       Expanded(
                         child: Text(
                           service,
@@ -403,6 +428,10 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       ],
     );
   }
+
+  /// A value from the bridge's answer, or null when it answered nothing there.
+  String? _text(Object? value) =>
+      value is String && value.isNotEmpty ? value : null;
 
   /// One section entry: their overview button, an icon and a large line.
   Widget _buildSectionRow(IconData icon, String title, VoidCallback onTap) {

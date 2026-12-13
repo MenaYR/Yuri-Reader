@@ -122,6 +122,21 @@ class YuriSyncService {
     }
   }
 
+  /// Who the bridge is signed in as on [provider], from the service itself:
+  /// the account's `name`, `picture` and `href` (its page on that service).
+  ///
+  /// [provider] is optional; without it the bridge answers for the service it
+  /// is set to. No name and no `error` means nobody is signed in to that
+  /// service. A service that cannot be reached names that in `error`, in one
+  /// line, with no name or picture beside it.
+  Future<Map<String, dynamic>> profileGet({String? provider}) async {
+    final response = await _call('profile.get', {'provider': provider});
+    if (response['error'] != null) {
+      throw Exception('profile.get failed: ${response['error']['message']}');
+    }
+    return response['result'] as Map<String, dynamic>;
+  }
+
   /// Auto-track a title: search → get/add → set progress → sync.
   ///
   /// [type] should be `'manga'` or `'anime'`.
