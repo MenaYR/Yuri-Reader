@@ -3,49 +3,90 @@
 **Status: adapted**
 
 Where the app keeps it: MAL-Sync settings > List sync, and a List sync row in
-the app's own tracking settings (More > Settings > Tracking), where the services
-list used to be.
+the app's own tracking settings (More > Settings > Tracking).
 
 ## What MAL-Sync's page does
 
-It copies list entries between two services. One service is picked as the
-source and one or more others follow it, each type (anime, manga) separately: a
-new entry, a progress change or a status change on the source is repeated onto
-the followers. A background switch lets it keep running while the browser is
-open, and the page counts the entries first, so the copy can be checked before
-it starts.
+One narrow column: a switch to keep syncing in the background while the browser
+is open, a card linking to the page's documentation, then one card holding the
+Anime/Manga switch and a tile per service. A tile carries the service's name,
+its own sentence about the account, and how many entries its list holds, or `??`
+when it cannot say. Above the tile, the service the lists are read from wears a
+red `Main`; every other signed-in service wears a `Mirror` with a red `X` that
+signs it out. Below that card, the number of items to sync and a Sync button,
+then an `Updates` list: one card per title whose copies differ, the main
+service's entry in one block and each mirror's entry beside it, with the values
+a sync would write marked.
+
+A sync copies in one direction. The service set as the main list is the master
+and every other signed-in service is made to match it, entries that were added
+long before included. Anime and manga are separate sets of accounts and
+separate runs.
 
 ## What the app's screen does
 
-It lists the five services the app can sign in to (MyAnimeList, AniList, Kitsu,
-Simkl, Trakt), one row each: the service's mark and name, what the app knows
-about the account ("Signed in as ..." or "Signed out"), and its own button to
-sign in. A line at the top says what the group is for: signing in to more than
-one service sends your progress to all of them.
+The same page, in the same order. A top bar with the bookmark, a search field,
+the gear and a close cross; a back arrow with the title `List Sync`; the
+`Sync daily in the background` row, its switch off and disabled; a grey
+`More Info` card that opens MAL-Sync's List Sync page; one grey card holding the
+Anime/Manga switch and the service tiles; `Items to sync:` with its number and
+the `Sync` button; then the `Updates` cards, one per title, each service's copy
+of the entry in a block beside the others and the values a run would write
+marked.
 
-These are the app's own sign-ins, the ones the tracking settings had, not a
-second set kept for this screen, so a login made here is a login everywhere in
-the app. Kitsu asks for an email and a password; the others open the service's
-page in the browser.
+The tiles are MAL, ANILIST, KITSU, MANGABAKA, SIMKL, SHIKI and ANIMEOSHI, in
+that order, whether or not this app has a sign-in for them. Each shows the state
+line the tracker program reports for that service, word for word, and the size
+of the service's list, or `??` when there is no answer to show. The service the
+lists are read from wears the red `Main`. The other signed-in services wear
+`Mirror`, and the red `X` beside it appears on the ones the app can sign out of.
 
-The tracked list is still read from one service, the one set as Sync mode under
-Tracking. What you do with an entry in the app (a chapter or episode read, a
-status changed) is written to every service that is signed in, not only to that
-one.
+Signing in is offered on four tiles only -- MAL, ANILIST, KITSU and SIMKL --
+through the word `Here` in their state line. MAL, AniList and Simkl open the
+service's page in the browser; Kitsu asks for an email or username and a
+password in a dialog of its own. The other three are services MAL-Sync itself
+can hold a login for, and this app has no sign-in for them, so the `Here` there
+is plain text and the tile only reports what the program says. Trakt has no tile
+at all.
 
-Signing out is drawn but does nothing yet: the button sits greyed out.
+The `X` forgets that one service: it asks first, then drops both the bridge's
+login for it and the app's own, and the tile redraws as the service now answers.
+The gear, the close cross and the back arrow all leave the page; the bookmark
+goes to the tracked titles.
+
+Switching to Manga asks for that half's accounts and lists, and puts the Anime
+tiles away while it waits, because the two halves are not the same accounts.
+`Sync` sends back exactly the answer already on screen: the program writes those
+changes, accepts that answer only once, and the page then reads the services
+again. While a run goes, the count reads `Syncing please wait:` and shows how
+many entries are written out of how many the run set out to do, and the button
+is dimmed.
+
+The search field takes typing and filters nothing: the tiles and the updates are
+the program's answer, shown whole.
 
 ## What still differs
 
-MAL-Sync's copy has a master and a slave: every entry in the master gets a
-counterpart in the slave, including entries added long before. The app has no
-such copying. It writes the progress you make, one entry at a time; it never
-rewrites a list, never fills an empty list from another, and never runs that
-kind of job in the background.
+The background switch has nothing behind it in the app: there is no scheduled
+sync, so the row is drawn with a switch that cannot be turned on, and the words
+`Not in this app yet` under it.
 
-Joining a service starts its share from that point on. Entries that already sit
-on another service's list are not brought over, and a service signed in later
-receives only what happens after it joins.
+MAL-Sync's list sync is a whole-list operation: one service is the master and
+the others are brought in line with it. The app's page has no master-versus-copy
+mode to choose. The direction is fixed by the tracking settings: the service
+they already sync with is the main list, and every other signed-in service is
+brought in line with it. `Sync` writes the entries that differ, with the value
+the page marks as the one it would leave; it never rewrites an entry that
+already agrees and never replaces a list with another copy of itself.
 
-The entry count and the background switch have nothing to count or schedule
-here, so that screen holds neither.
+Three of MAL-Sync's services -- MANGABAKA, SHIKI and ANIMEOSHI -- have no
+sign-in in this app, so their tiles can only report a login made elsewhere, and
+that login cannot be made or taken away from here.
+
+MAL-Sync's page also has a section listing the titles a service is missing. This
+page draws no such section, so the number of items to sync can count an entry
+that has no card under `Updates`.
+
+Trakt is absent even though the tracking settings can sync with it. The page has
+no tile for Trakt, so Trakt takes no part in what the page counts, shows or
+writes.

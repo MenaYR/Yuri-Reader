@@ -24,8 +24,8 @@ something else:
 
 - **Tracking**, **Progress**, **Titles and tags**, each opening a page of
   switches, choices and numbers;
-- **List sync**, which lists the services and signs each one in, so your
-  progress reaches all of them;
+- **List sync**, which shows each service's list, signs in the services the
+  app has a sign-in for, and writes the entries that differ between them;
 - **Appearance**, which opens the app's own appearance screen rather than a
   page inside the MAL-Sync screens.
 

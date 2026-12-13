@@ -23,9 +23,9 @@ asks for them on this block and nowhere else, it does not ask at all.
 
 ## Why it differs
 
-Signing in happens on the list sync screen, which lists each service with its
-own row (see [List sync](list-sync.md)), so this block offers no second sign-in
-for the same account.
+Signing in happens on the list sync screen, on the tile of each service the app
+has a sign-in for (see [List sync](list-sync.md)), so this block offers no
+second sign-in for the same account.
 
 A letter stands in for the picture because the picture comes from the service
 and the app never asks it.

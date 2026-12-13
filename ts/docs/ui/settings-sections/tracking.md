@@ -30,7 +30,7 @@ The other rows are not gone, they are on the page they change:
 ## Why it differs
 
 The sign-in rows are not on this page: signing in happens on the list sync
-screen, one row per service (see [List sync](list-sync.md)). The second service
+screen, one tile per service (see [List sync](list-sync.md)). The second service
 picker is left out because your progress already goes to every service signed
 in on that screen, so there is no second service to nominate.
 
