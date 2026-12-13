@@ -46,6 +46,9 @@
 - Signing in to AniList from List Sync reaches AniList's page instead of being
   turned away there, and the only sign-in address the tracker program hands out
   is the one that comes back to this app
+- Signing in to AniList now finishes: AniList hands back a code and the tracker
+  program trades it for the sign-in, instead of an answer AniList refused and
+  the app could never receive
 
 ### [2026-12-12]
 

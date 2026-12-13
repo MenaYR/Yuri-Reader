@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 
 import * as crypto from 'crypto';
+import axios from 'axios';
 import { api } from '../shim/api';
 import { getListbyType } from '../../vendor/malsync/src/_provider/listFactory';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
@@ -74,6 +75,19 @@ export function handleAuthExchange(params: Record<string, unknown>): Record<stri
 /// literal `code` of its own, which is what the app was registered with.
 const anilistReturn = 'http://localhost:43824/success?code=1337';
 const anilistClients = { desktop: '13587', mobile: '13588' };
+/// AniList's own password for each of those clients. A shipped program cannot
+/// keep a secret - anyone who has the program can read it out of it - so this
+/// is not a protected value: it identifies this app to AniList, which refuses
+/// the code-for-token exchange without it.
+const anilistClientSecrets: Record<string, string> = {
+  desktop: 'tJA13cAR2tCCXrJCwwvmwEDbWRoIaahFiJTXToHd',
+  mobile: 'G2fFUiGtgFd60D0lCkhgGKvMmrCfDmZXADQIzWXr',
+};
+/// The literal `code` inside that return address: this app's registration,
+/// never AniList's answer.
+const anilistRegisteredCode = new URL(anilistReturn).searchParams.get('code') || '';
+/// Where a sign-in code is exchanged for the token.
+const anilistTokenUrl = 'https://anilist.co/api/v2/oauth/token';
 /// Where the app has to listen for that address to come back: the port inside
 /// it, so the two can never say different things.
 const anilistPort = Number(new URL(anilistReturn).port);
@@ -83,6 +97,12 @@ const anilistPort = Number(new URL(anilistReturn).port);
 function onComputer(): boolean {
   const platform = `${process.platform}`;
   return platform !== 'android' && platform !== 'ios';
+}
+
+/// The AniList client this build signs in as, and that client's password.
+function anilistClient(): { id: string; secret: string } {
+  const kind = onComputer() ? 'desktop' : 'mobile';
+  return { id: anilistClients[kind], secret: anilistClientSecrets[kind] };
 }
 
 /// The one-time value each service's last `auth.begin` handed out. Kept per
@@ -117,14 +137,15 @@ export function handleAuthBegin(params: Record<string, unknown>): Record<string,
   if (provider === 'anilist') {
     const state = crypto.randomBytes(24).toString('hex');
     pendingStates[provider] = state;
-    const client = onComputer() ? anilistClients.desktop : anilistClients.mobile;
-    // The token-returning grant: AniList answers with the token itself, so no
-    // secret is asked for and none is held here.
+    const client = anilistClient();
+    // The code-returning grant: AniList's client for this app is confidential,
+    // so it answers with a code that is exchanged for the token rather than
+    // with the token itself.
     const url =
       'https://anilist.co/api/v2/oauth/authorize' +
-      `?client_id=${client}` +
+      `?client_id=${client.id}` +
       `&redirect_uri=${encodeURIComponent(anilistReturn)}` +
-      '&response_type=token' +
+      '&response_type=code' +
       `&state=${state}`;
     return { provider, url, port: anilistPort, state };
   }
@@ -134,9 +155,9 @@ export function handleAuthBegin(params: Record<string, unknown>): Record<string,
   return { provider, error: refusal };
 }
 
-/// One value out of the address the browser came back on. A token-returning
-/// sign-in puts its answer in the fragment, and an address that carries none is
-/// read from its query, so both places are looked at the same way.
+/// One value out of the address the browser came back on. The answer is read
+/// from the query, and an address that carries none there is read from its
+/// fragment, so both places are looked at the same way.
 function addressValue(url: string, name: string): string | null {
   let address: URL;
   try {
@@ -147,6 +168,104 @@ function addressValue(url: string, name: string): string | null {
   const fromQuery = new URLSearchParams(address.search).get(name);
   if (fromQuery) return fromQuery;
   return new URLSearchParams(address.hash.replace(/^#/, '')).get(name) || null;
+}
+
+/// AniList's answer code out of the address the browser came back on.
+///
+/// The return address already ends in a `code` of its own, so AniList's own
+/// code lands beside it and the query can carry two. The answer is therefore
+/// the last code that is not the registered one, and an address carrying only
+/// the registered one carries no answer at all. The fragment is read the same
+/// way, for an address that comes back with the code there instead.
+export function anilistSignInCode(url: string): string | null {
+  const answered = (parameters: URLSearchParams) =>
+    parameters.getAll('code').filter(code => code && code !== anilistRegisteredCode);
+
+  let address: URL;
+  try {
+    address = new URL(url);
+  } catch {
+    return null;
+  }
+  const fromQuery = answered(new URLSearchParams(address.search));
+  if (fromQuery.length > 0) return fromQuery[fromQuery.length - 1];
+  const fromFragment = answered(new URLSearchParams(address.hash.replace(/^#/, '')));
+  return fromFragment.length > 0 ? fromFragment[fromFragment.length - 1] : null;
+}
+
+/// What AniList answered to a token request, as the request itself saw it.
+export interface AniListTokenAnswer {
+  status: number;
+  body: unknown;
+}
+
+/// Sends the token request and answers with AniList's body, decoded when it is
+/// JSON. A refused request is an answer too, so no status is thrown away.
+export type AniListTokenPost = (fields: Record<string, string>) => Promise<AniListTokenAnswer>;
+
+async function postAniListToken(fields: Record<string, string>): Promise<AniListTokenAnswer> {
+  const response = await axios.post(anilistTokenUrl, new URLSearchParams(fields).toString(), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    validateStatus: () => true,
+  });
+  let body: unknown = response.data;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      // An answer that is not JSON is shown as the text it is, if anything.
+    }
+  }
+  return { status: response.status, body };
+}
+
+/// AniList's own sentence for a refused token request: the most specific text
+/// it sent, and a line naming the refusal when it sent none.
+function anilistRefusal(body: unknown, status: number): string {
+  const line = (value: unknown) => (typeof value === 'string' && value ? value : null);
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>;
+    const sentence = line(record.hint) || line(record.message) || line(record.error);
+    if (sentence) return sentence;
+  }
+  const text = line(body);
+  if (text) return text;
+  return `AniList refused the sign-in (HTTP ${status}).`;
+}
+
+/// Exchanges the code from the return address for AniList's token.
+///
+/// The password travels with the code because AniList's client for this app is
+/// confidential: this grant is the only one it allows. The return address is
+/// sent exactly as it was handed out, and the answer is either the
+/// `access_token` or AniList's own sentence saying why it refused.
+export async function exchangeAniListCode(
+  code: string,
+  post: AniListTokenPost = postAniListToken,
+): Promise<{ token: string | null; error: string | null }> {
+  const client = anilistClient();
+  let answered: AniListTokenAnswer;
+  try {
+    answered = await post({
+      grant_type: 'authorization_code',
+      client_id: client.id,
+      client_secret: client.secret,
+      redirect_uri: anilistReturn,
+      code,
+    });
+  } catch (error) {
+    const line = error instanceof Error && error.message ? error.message : String(error);
+    return { token: null, error: line };
+  }
+
+  const body =
+    answered.body && typeof answered.body === 'object'
+      ? (answered.body as Record<string, unknown>)
+      : {};
+  const token =
+    typeof body.access_token === 'string' && body.access_token ? body.access_token : null;
+  if (token) return { token, error: null };
+  return { token: null, error: anilistRefusal(answered.body, answered.status) };
 }
 
 /// The account the service itself names for the sign-in just stored. It is the
@@ -173,8 +292,9 @@ async function accountBehind(mode: string): Promise<{ name: string | null; pictu
 /// spent by the check, so an answer can only ever be taken once. A service that
 /// puts its own value in the address has to send back the same one; one that
 /// sends none cannot be compared, and is accepted once, as the value it belongs
-/// to can no longer be used. The token is then read, stored, and the service it
-/// belongs to becomes the one the lists are read from.
+/// to can no longer be used. The code is then exchanged for the token, which is
+/// stored, and the service it belongs to becomes the one the lists are read
+/// from.
 export async function handleAuthComplete(
   params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
@@ -197,10 +317,13 @@ export async function handleAuthComplete(
     return refusal('The sign-in came back for a request this app did not make.');
   }
 
-  const token = addressValue(callbackUrl, 'access_token');
-  if (!token) return refusal('AniList came back without its token.');
+  const code = anilistSignInCode(callbackUrl);
+  if (!code) return refusal('AniList came back without its code.');
 
-  storeSignIn(provider, token);
+  const exchanged = await exchangeAniListCode(code);
+  if (!exchanged.token) return refusal(exchanged.error || 'AniList refused the sign-in.');
+
+  storeSignIn(provider, exchanged.token);
 
   // The sign-in stands whether or not the account can be named: the token is
   // stored and the lists are read with it. A service that will not answer says
