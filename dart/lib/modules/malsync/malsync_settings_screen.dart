@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:yuri_reader/models/track.dart';
+import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
+import 'package:yuri_reader/modules/widgets/tracker_account_avatar.dart';
+import 'package:yuri_reader/repositories/track_repository.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 
 /// What a settings row can be.
@@ -164,6 +168,19 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     }
   }
 
+  /// The app's own tracker behind the configured sync mode, when it has one.
+  ///
+  /// That login is what holds the account's picture and readable name, and it
+  /// is the same service [_provider] signs in to. Shikimori and MangaBaka are
+  /// the bridge's own services, so nothing is stored for them here.
+  TrackerProviders? get _tracker => switch (_provider) {
+        'mal' => TrackerProviders.myAnimeList,
+        'anilist' => TrackerProviders.anilist,
+        'kitsu' => TrackerProviders.kitsu,
+        'simkl' => TrackerProviders.simkl,
+        _ => null,
+      };
+
   /// Their account header's sign-out: the active service's own `deauth()`,
   /// which clears that login and nothing else. Nothing is kept here about the
   /// result - the bridge holds that state.
@@ -280,62 +297,104 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     );
   }
 
-  /// Their profile block: the service the bridge is set to, as its own picture
-  /// slot would carry it, and the sign-out line underneath.
+  /// Their profile block: the signed-in account as `settings-profile.vue` draws
+  /// it - the account's picture, its own name, and the service with the
+  /// sign-out line under it.
+  ///
+  /// The login is watched rather than read once, so a sign-in or a sign-out
+  /// shows here without reopening the screen.
   Widget _buildAccount() {
     final service = MalSyncStyle.serviceName('${_settings['syncMode'] ?? ''}');
+    final tracker = _tracker;
+    if (tracker == null) return _buildAccountBlock(service, null);
+    return StreamBuilder<List<TrackPreference>>(
+      stream: trackRepository.watchAllWithSyncId(),
+      builder: (context, snapshot) {
+        final entries = snapshot.hasData
+            ? snapshot.data!
+            : const <TrackPreference>[];
+        final stored = entries.where((entry) => entry.syncId == tracker.syncId);
+        return _buildAccountBlock(
+          service,
+          stored.isEmpty ? null : stored.first,
+        );
+      },
+    );
+  }
+
+  /// One account block: the picture when the login carries one, the service's
+  /// letter otherwise, and the account's name over the service's.
+  Widget _buildAccountBlock(String service, TrackPreference? preference) {
+    final account = preference?.accountLabel;
     return Row(
       children: [
-        CircleAvatar(
-          radius: 50,
-          backgroundColor: service.isEmpty
-              ? MalSyncStyle.backdrop(context)
-              : MalSyncStyle.primary,
-          child: Text(
-            service.isEmpty ? '?' : service.substring(0, 1),
-            style: TextStyle(
-              color: service.isEmpty
-                  ? MalSyncStyle.lightText(context)
-                  : Colors.white,
-              fontSize: 40,
-              fontWeight: FontWeight.w700,
+        if (preference != null)
+          TrackerAccountAvatar(preference: preference, radius: 50)
+        else
+          CircleAvatar(
+            radius: 50,
+            backgroundColor: service.isEmpty
+                ? MalSyncStyle.backdrop(context)
+                : MalSyncStyle.primary,
+            child: Text(
+              service.isEmpty ? '?' : service.substring(0, 1),
+              style: TextStyle(
+                color: service.isEmpty
+                    ? MalSyncStyle.lightText(context)
+                    : Colors.white,
+                fontSize: 40,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-        ),
         const SizedBox(width: 20),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                service.isEmpty ? 'No service set' : service,
+                account ?? (service.isEmpty ? 'No service set' : service),
                 style: TextStyle(
                   color: MalSyncStyle.text(context),
                   fontSize: MalSyncStyle.largeText,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (_provider != null) ...[
+              if (account != null || _provider != null) ...[
                 const SizedBox(height: 10),
-                InkWell(
-                  onTap: _logout,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Logout',
-                        style: TextStyle(
-                          color: MalSyncStyle.lightText(context),
+                Row(
+                  children: [
+                    if (account != null)
+                      Expanded(
+                        child: Text(
+                          service,
+                          style: TextStyle(
+                            color: MalSyncStyle.lightText(context),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.eject,
-                        size: 18,
-                        color: MalSyncStyle.lightText(context),
+                    if (_provider != null)
+                      InkWell(
+                        onTap: _logout,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Logout',
+                              style: TextStyle(
+                                color: MalSyncStyle.lightText(context),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              Icons.eject,
+                              size: 18,
+                              color: MalSyncStyle.lightText(context),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ],
             ],

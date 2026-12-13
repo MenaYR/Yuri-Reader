@@ -15,6 +15,9 @@
   another service is missing, and a sync writes only what that page showed
 
 #### Changed
+- The MAL-Sync Settings account block shows the signed-in account's own picture
+  and name, with the service's name under them, instead of the service's first
+  letter, and it fills in as soon as a sign-in or sign-out happens
 - The Here word on a List Sync tile answers a tap like the link it is: it tints
   while it is held, a computer shows a click cursor over it, and it is padded
   so a thumb finds it, while the rest of the tile stays still
