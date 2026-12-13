@@ -1,6 +1,6 @@
 # Yuri-Reader
 
-DO NOT EDIT `dart/vendor` or `ts/vendor/`. IF there is a bug belonging to them, do NOT edit them, do NOT include the fix only in this
+DO NOT EDIT `dart/vendor/mangayomi/**` or `ts/vendor/malsync/**`. IF there is a bug is because of them, do NOT edit them, do NOT include the fix only in this program. Report them exactly as: "there is a upstream bug in mangayomi/malsync: [short description]."
 
 ## What this project is (3 parts)
 
