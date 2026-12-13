@@ -11,8 +11,6 @@ import 'package:yuri_reader/models/download.dart';
 import 'package:yuri_reader/models/manga.dart';
 import 'package:yuri_reader/models/sync_report.dart';
 import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/models/track_preference.dart';
-import 'package:yuri_reader/modules/manga/detail/providers/track_state_providers.dart';
 import 'package:yuri_reader/modules/manga/reader/providers/push_router.dart';
 import 'package:yuri_reader/modules/malsync/malsync_correction.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
@@ -20,8 +18,6 @@ import 'package:yuri_reader/modules/malsync/malsync_panel.dart';
 import 'package:yuri_reader/router/router.dart';
 import 'package:yuri_reader/utils/extensions/manga_extensions.dart';
 import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
-// The id list this app tracks with (MAL-Sync is one of its rows) is the app's
-// own; upstream put a different one in models/track.dart.
 import 'package:yuri_reader/providers/storage_provider.dart';
 import 'package:yuri_reader/services/download_manager/download_isolate_pool.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -169,114 +165,30 @@ extension ChapterExtension on Chapter {
       );
     }
 
-    final tracks = isar.tracks
-        .filter()
-        .idIsNotNull()
-        .itemTypeEqualTo(manga.itemType)
-        .mangaIdEqualTo(manga.id!)
-        .findAllSync();
-    if (kDebugMode) {
-      debugPrint(
-        '[TrackUpdate] tracks found=${tracks.length} mangaId=${manga.id}',
-      );
-      for (final t in tracks) {
-        debugPrint(
-          '[TrackUpdate]   track syncId=${t.syncId} '
-          'lastChapterRead=${t.lastChapterRead} '
-          'totalChapter=${t.totalChapter} status=${t.status}',
-        );
-      }
-    }
-
-    // MAL-Sync and the native trackers write the same accounts, and they read
-    // the chapter number differently (the bridge searches by title, the native
-    // trackers use this app's recognition), so both running pushes the same
-    // title twice and can leave the two disagreeing about the progress. When
-    // MAL-Sync is enabled it owns the update and the native rows are left to
-    // it.
-    final malsyncOwnsTracking = isar.trackPreferences
-        .filter()
-        .syncIdIsNotNull()
-        .syncIdEqualTo(TrackerProviders.malsync.syncId)
-        .findFirstSync() != null;
-    if (kDebugMode) {
-      debugPrint('[TrackUpdate] malsyncOwnsTracking=$malsyncOwnsTracking');
-    }
-
     // The match the user picked by hand is stored on the MAL-Sync track row.
     // The bridge has to write to that entry: a fresh title search can land on
     // a different entry, and then the user's own entry never moves.
-    final matchUrl = tracks
-        .where((track) => track.syncId == TrackerProviders.malsync.syncId)
-        .map((track) => track.trackingUrl)
-        .firstWhere(
-          (url) => url != null && url.isNotEmpty,
-          orElse: () => null,
-        );
+    final match = isar.tracks
+        .filter()
+        .mangaIdEqualTo(manga.id!)
+        .syncIdEqualTo(TrackerProviders.malsync.syncId)
+        .findFirstSync();
+    final url = match?.trackingUrl;
+    final matchUrl = url != null && url.isNotEmpty ? url : null;
     if (kDebugMode) {
       debugPrint('[TrackUpdate] matchUrl=$matchUrl');
     }
 
-    // Always attempt to sync via the Yuri-Sync MALSync bridge (fire-and-forget).
+    // Every track write goes through the MAL-Sync bridge: it owns the accounts
+    // and the lists, so there is no second path to keep in step with it.
     if (kDebugMode) {
       debugPrint(
         '[MALSyncTrace] ${DateTime.now().toIso8601String()} '
         'chapter-complete title=${manga.name} chapter=$name '
-        'chapterNumber=$chapterNumber tracks=${tracks.length} '
-        'malsyncOwnsTracking=$malsyncOwnsTracking',
+        'chapterNumber=$chapterNumber',
       );
     }
-    unawaited(
-      _syncWithConfirmations(manga, chapterNumber, matchUrl),
-    );
-
-    if (tracks.isEmpty || malsyncOwnsTracking) {
-      if (kDebugMode) {
-        debugPrint(
-          '[TrackUpdate] skipping native update '
-          '(tracksEmpty=${tracks.isEmpty} '
-          'malsyncOwnsTracking=$malsyncOwnsTracking)',
-        );
-      }
-      return;
-    }
-    for (var track in tracks) {
-      final service = isar.trackPreferences
-          .filter()
-          .syncIdIsNotNull()
-          .syncIdEqualTo(track.syncId)
-          .findFirstSync();
-      final shouldUpdate = !(service == null ||
-          chapterNumber <= (track.lastChapterRead ?? 0));
-      if (kDebugMode) {
-        debugPrint(
-          '[TrackUpdate]   native track syncId=${track.syncId} '
-          'service=${service?.syncId} chapterNumber=$chapterNumber '
-          'lastChapterRead=${track.lastChapterRead} '
-          'shouldUpdate=$shouldUpdate',
-        );
-      }
-      if (shouldUpdate) {
-        if (track.status != TrackStatus.completed) {
-          track.lastChapterRead = chapterNumber;
-          if (track.lastChapterRead == track.totalChapter &&
-              (track.totalChapter ?? 0) > 0) {
-            track.status = TrackStatus.completed;
-            track.finishedReadingDate = DateTime.now().millisecondsSinceEpoch;
-          } else {
-            track.status = manga.itemType == ItemType.manga
-                ? TrackStatus.reading
-                : TrackStatus.watching;
-            if (track.lastChapterRead == 1) {
-              track.startedReadingDate = DateTime.now().millisecondsSinceEpoch;
-            }
-          }
-        }
-        // Not on this ref: the reader or player it may belong to can close
-        // before the tracker answers.
-        ref.read(trackerSyncProvider).update(track, manga.itemType);
-      }
-    }
+    unawaited(_syncWithConfirmations(manga, chapterNumber, matchUrl));
   }
 
   /// The MAL-Sync-style questions before a bump: "Start reading?" when the

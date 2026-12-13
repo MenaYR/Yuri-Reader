@@ -20,9 +20,6 @@ import 'package:yuri_reader/models/manga.dart';
 import 'package:yuri_reader/models/settings.dart';
 import 'package:yuri_reader/models/source.dart';
 import 'package:yuri_reader/repositories/custom_button_repository.dart';
-import 'package:yuri_reader/repositories/track_repository.dart';
-import 'package:yuri_reader/models/track.dart' as track;
-import 'package:yuri_reader/modules/manga/detail/providers/track_state_providers.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/storage_usage.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/mangayomi_import.dart';
@@ -308,12 +305,11 @@ class _MyAppState extends ConsumerState<MyApp>
       unawaited(_runPendingMangayomiImport());
     });
 
-    // Tracker refresh and the local-library filesystem scan compete with the
-    // first paint for network/CPU; run them shortly after the UI is up.
+    // The local-library filesystem scan competes with the first paint for CPU;
+    // run it shortly after the UI is up.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(seconds: 2), () {
         if (!mounted) return;
-        _checkTrackerRefresh();
         unawaited(ref.read(scanLocalLibraryProvider.future));
       });
     });
@@ -913,25 +909,6 @@ class _MyAppState extends ConsumerState<MyApp>
       // requested lazily, not forced at launch). Skip setup rather than throw;
       // it's retried on a later launch once the directory is writable. See #740.
       if (kDebugMode) debugPrint('mpv config setup skipped: $e');
-    }
-  }
-
-  Future<void> _checkTrackerRefresh() async {
-    final prefs = await trackRepository.getAllPreferencesWithSyncId();
-    for (final pref in prefs) {
-      final temp = track.Track(
-        syncId: pref.syncId,
-        status: track.TrackStatus.completed,
-      );
-      ref
-          .read(
-            trackStateProvider(
-              track: temp,
-              itemType: null,
-              widgetRef: ref,
-            ).notifier,
-          )
-          .checkRefresh();
     }
   }
 }

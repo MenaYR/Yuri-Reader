@@ -154,6 +154,10 @@ rsync -a --exclude vendor "$ROOT/dart/." "$OUT/"
 # part is a compile error rather than dead code.
 for rel in \
   lib/models/tracker_library_cache.dart \
+  lib/modules/manga/detail/providers/track_state_providers.dart \
+  lib/modules/manga/detail/widgets/tracker_search_widget.dart \
+  lib/modules/manga/detail/widgets/tracker_widget.dart \
+  lib/modules/manga/detail/widgets/tracking_menu.dart \
   lib/modules/tracker_library/tracker_item_card.dart \
   lib/modules/tracker_library/tracker_library_card.dart \
   lib/modules/tracker_library/tracker_library_screen.dart \

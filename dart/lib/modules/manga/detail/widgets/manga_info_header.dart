@@ -18,7 +18,6 @@ import 'package:yuri_reader/modules/manga/detail/widgets/manga_cover_viewer.dart
 import 'package:yuri_reader/modules/manga/detail/widgets/missing_chapters_label.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/readmore.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/split_chapters_dialog.dart';
-import 'package:yuri_reader/modules/manga/detail/widgets/tracking_menu.dart';
 import 'package:yuri_reader/modules/more/providers/algorithm_weights_state_provider.dart';
 import 'package:yuri_reader/modules/widgets/custom_extended_image_provider.dart';
 import 'package:yuri_reader/providers/l10n_providers.dart';
@@ -522,80 +521,40 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
     return StreamBuilder(
       stream: trackRepository.watchAllWithSyncId(),
       builder: (context, snapshot) {
-        List<TrackPreference>? entries = snapshot.hasData ? snapshot.data! : [];
+        final entries = snapshot.hasData
+            ? snapshot.data!
+            : const <TrackPreference>[];
         if (entries.isEmpty) {
-          return SizedBox.shrink();
+          return const SizedBox.shrink();
         }
-        // With malsync switched on it is the tracker this page writes through,
-        // so its own mark takes the place of the sync icon, and the button
-        // opens the panel that fixes the match rather than the tracker sheet.
-        final malsync =
-            widget.manga.itemType != ItemType.anime &&
-            entries.any(
-              (entry) => entry.syncId == TrackerProviders.malsync.syncId,
-            );
-        if (malsync) {
-          return Expanded(
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                elevation: 0,
-              ),
-              onPressed: () =>
-                  showMalSyncCorrection(context, manga: widget.manga),
-              child: Column(
-                children: [
-                  MalSyncArrowIcon(color: context.primaryColor, size: 20),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10nLocalizations(context)!.tracking,
-                    style: TextStyle(fontSize: 11, color: context.primaryColor),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          );
+        // MAL-Sync is the one tracker this page writes through, so its own mark
+        // takes the place of the sync icon, and the button opens the panel that
+        // fixes the match rather than a tracker sheet.
+        final malsync = entries.any(
+          (entry) => entry.syncId == TrackerProviders.malsync.syncId,
+        );
+        if (!malsync) {
+          return const SizedBox.shrink();
         }
         return Expanded(
-          child: StreamBuilder(
-            stream: trackRepository.watchByMangaId(widget.manga.id!),
-            builder: (context, snapshot) {
-              final l10n = l10nLocalizations(context)!;
-              List<Track>? trackRes = snapshot.hasData ? snapshot.data : [];
-              bool isNotEmpty = trackRes!.isNotEmpty;
-              Color color = isNotEmpty
-                  ? context.primaryColor
-                  : context.secondaryColor;
-              return ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                  elevation: 0,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              elevation: 0,
+            ),
+            onPressed: () =>
+                showMalSyncCorrection(context, manga: widget.manga),
+            child: Column(
+              children: [
+                MalSyncArrowIcon(color: context.primaryColor, size: 20),
+                const SizedBox(height: 4),
+                Text(
+                  l10nLocalizations(context)!.tracking,
+                  style: TextStyle(fontSize: 11, color: context.primaryColor),
+                  textAlign: TextAlign.center,
                 ),
-                onPressed: () {
-                  _trackingDraggableMenu(entries);
-                },
-                child: Column(
-                  children: [
-                    Icon(
-                      isNotEmpty ? Icons.done_rounded : Icons.sync_outlined,
-                      size: 20,
-                      color: color,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      isNotEmpty
-                          ? trackRes.length == 1
-                                ? l10n.one_tracker
-                                : l10n.n_tracker(trackRes.length)
-                          : l10n.tracking,
-                      style: TextStyle(fontSize: 11, color: color),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              );
-            },
+              ],
+            ),
           ),
         );
       },
@@ -683,14 +642,6 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
           ],
         );
       },
-    );
-  }
-
-  void _trackingDraggableMenu(List<TrackPreference>? entries) {
-    openTrackingMenu(
-      context: context,
-      manga: widget.manga,
-      entries: entries ?? const [],
     );
   }
 }
