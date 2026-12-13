@@ -85,13 +85,19 @@ class MalSyncProviderGrid extends StatelessWidget {
   /// is the one their page calls the main list; the rest are mirrored from it.
   final String? master;
 
-  /// Their cards sit 5px apart. Above each card is one room, the same size on
-  /// every tile so the cards line up: an 18px badge lying 6px over the card's
-  /// top edge, the rest of the room standing in for a finger on the `X`.
+  /// Their cards sit 5px apart, one room above each: an 18px badge lying 6px
+  /// over the card's top edge, the rest of the room standing in for a finger
+  /// on the `X`.
   static const _gap = 5.0;
   static const _badgeHeight = 18.0;
   static const _badgeOverlap = 6.0;
-  static const _tileWidth = 170.0;
+
+  /// A tile sizes to its content, as their `FormButton` does. These bounds
+  /// keep a short tile from shrinking to a stub and a long one from breaking
+  /// the sign-in sentence onto a second line, while a narrow window still
+  /// wraps the row.
+  static const _tileMinWidth = 130.0;
+  static const _tileMaxWidth = 210.0;
 
   /// A small glyph still needs a comfortable finger, so the `X` is hit over a
   /// 36px box, and the room above the card is laid out around that box.
@@ -104,6 +110,9 @@ class MalSyncProviderGrid extends StatelessWidget {
     return Wrap(
       spacing: _gap,
       runSpacing: _gap,
+      // Their flex row is `align-items: end`: the tiles of one line meet at
+      // their bottom edges, so a roomier tile does not push a short one up.
+      crossAxisAlignment: WrapCrossAlignment.end,
       children: [
         for (final provider in providers)
           _tile(context, provider, provider.name == master),
@@ -121,7 +130,10 @@ class MalSyncProviderGrid extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: _headerRoom),
           child: Container(
-            width: _tileWidth,
+            constraints: const BoxConstraints(
+              minWidth: _tileMinWidth,
+              maxWidth: _tileMaxWidth,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: MalSyncStyle.control(context),
             child: Column(
