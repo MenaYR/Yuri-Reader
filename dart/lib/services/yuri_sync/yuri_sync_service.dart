@@ -122,6 +122,42 @@ class YuriSyncService {
     }
   }
 
+  /// Starts a browser sign-in for [provider]: the address to open, the port to
+  /// listen on for the browser to come back, and the one-time value the answer
+  /// has to carry. All three are the bridge's: this only hands them on.
+  ///
+  /// A service the bridge cannot finish a sign-in for answers with `error`
+  /// instead, a line naming it, and there is nothing to open then.
+  Future<Map<String, dynamic>> authBegin(String provider) async {
+    final response = await _call('auth.begin', {'provider': provider});
+    if (response['error'] != null) {
+      throw Exception('auth.begin failed: ${response['error']['message']}');
+    }
+    return response['result'] as Map<String, dynamic>;
+  }
+
+  /// Finishes the sign-in [authBegin] started: [callbackUrl] is the address the
+  /// browser came back on and [state] the value that came with it.
+  ///
+  /// The bridge reads the token out of that address, stores it, sets the
+  /// service the lists are read from and answers with the account: `status`,
+  /// `name`, `picture` and, when it would not go through, one line of `error`.
+  Future<Map<String, dynamic>> authComplete({
+    required String provider,
+    required String callbackUrl,
+    required String state,
+  }) async {
+    final response = await _call('auth.complete', {
+      'provider': provider,
+      'callbackUrl': callbackUrl,
+      'state': state,
+    });
+    if (response['error'] != null) {
+      throw Exception('auth.complete failed: ${response['error']['message']}');
+    }
+    return response['result'] as Map<String, dynamic>;
+  }
+
   /// Who the bridge is signed in as on [provider], from the service itself:
   /// the account's `name`, `picture` and `href` (its page on that service).
   ///

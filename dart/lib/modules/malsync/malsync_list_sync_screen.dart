@@ -1,25 +1,15 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:yuri_reader/models/list_sync_update.dart';
-import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_cards.dart';
 import 'package:yuri_reader/modules/malsync/malsync_provider_tile.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
-import 'package:yuri_reader/repositories/db_write_queue.dart';
-import 'package:yuri_reader/repositories/track_repository.dart';
-import 'package:yuri_reader/services/trackers/anilist.dart';
-import 'package:yuri_reader/services/trackers/kitsu.dart';
-import 'package:yuri_reader/services/trackers/myanimelist.dart';
-import 'package:yuri_reader/services/trackers/simkl.dart';
+import 'package:yuri_reader/services/browser_callback.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
-import 'package:yuri_reader/utils/constant.dart';
 
 /// MAL-Sync's list sync page, in its own `settings-list-sync.vue` order: the
 /// background sync row, the card linking to its documentation, then the one
@@ -31,18 +21,22 @@ import 'package:yuri_reader/utils/constant.dart';
 /// that is not signed in, or refuses, is that tile's text and never an error
 /// screen, and a tile asks nothing of any service on its own.
 ///
+/// A sign-in is the same division: the program decides what the browser is sent
+/// to and what its answer must carry, the app opens that address and waits on
+/// the port it named, and the program then takes the address, keeps the sign-in
+/// and says who it is. No address, secret or stored login is read here.
+///
 /// The top bar is the popup's `nav-bar.vue`: the bookmark, the search field,
 /// the gear and the close glyph. The app's own navigation is kept - the close,
 /// the gear and the back arrow leave the page.
-class MalSyncListSyncScreen extends ConsumerStatefulWidget {
+class MalSyncListSyncScreen extends StatefulWidget {
   const MalSyncListSyncScreen({super.key});
 
   @override
-  ConsumerState<MalSyncListSyncScreen> createState() =>
-      _MalSyncListSyncScreenState();
+  State<MalSyncListSyncScreen> createState() => _MalSyncListSyncScreenState();
 }
 
-class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
+class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
   /// Their page is one narrow column.
   static const _contentWidth = 720.0;
 
@@ -75,32 +69,31 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
 
   /// The services a sign-in or a sign-out is running for, so one tile cannot
   /// start it twice.
-  final Set<int> _busy = {};
+  final Set<String> _busy = {};
 
   /// The services whose sign-in is running, which is what a tile shows as
   /// `Signing in…` in place of its state line. Only the sign-in goes in here:
   /// a sign-out changes nothing a tile has to say while it runs.
-  final Set<int> _signingIn = {};
+  final Set<String> _signingIn = {};
+
+  /// What the program answered about a sign-in it cannot make for a service,
+  /// drawn in place of that tile's own state line until the page reads the
+  /// services again. It is the program's sentence, not this page's.
+  final Map<String, String> _notices = {};
+
+  /// The services the program has a sign-in for, by the name a tile spells.
+  /// The rest of their page's seven are read but never signed in to from here,
+  /// so their tiles stay plain.
+  static const _signInServices = {'MAL', 'ANILIST', 'KITSU', 'SIMKL'};
 
   /// How long a sign-in may stay unanswered before the page stops waiting.
   ///
-  /// The services that sign in through a browser wait for that window to come
-  /// back to a local port, and the vendored helper allows five minutes for it,
-  /// so a window closed straight after the tap leaves the page waiting with
-  /// nothing to show. The page therefore puts its own shorter limit on the
-  /// same wait, the same for every service it can sign in to.
+  /// The wait is on a browser and on a local port the program named, which
+  /// that program's own helper allows five minutes for, so a window closed
+  /// straight after the tap would leave the page waiting with nothing to show.
+  /// The page therefore puts its own shorter limit on the same wait, the same
+  /// for every service it can sign in to.
   static const _signInLimit = Duration(seconds: 90);
-
-  /// True once the page has handed the program the logins the app already
-  /// holds. A token is offered once per visit to the page, not on every
-  /// refresh: the program's own answer stays the truth, and a token it refuses
-  /// must not be pushed again and again.
-  bool _reconciled = false;
-
-  /// Sign-ins finished from a tile. A hand-over already running must not put
-  /// the list mode back over one of these: a sign-in is the person choosing
-  /// the service, and only the page's own opening may not choose.
-  int _signIns = 0;
 
   @override
   void initState() {
@@ -127,11 +120,10 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
       setState(() {
         _answer = answer;
         _loading = false;
+        // A fresh answer is the program's word again, so a line it said about
+        // a sign-in is not kept over the state it now reports.
+        _notices.clear();
       });
-      if (!_reconciled) {
-        _reconciled = true;
-        unawaited(_handOverTokens());
-      }
     } catch (error) {
       // Each service's own refusal is in the answer, so a program that cannot
       // answer at all is the only case without lines. The page stays usable:
@@ -164,29 +156,20 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
   }
 
   MalSyncProvider _provider(Map<String, dynamic> entry) {
-    final service = _serviceOf('${entry['providerType'] ?? ''}');
+    final name = '${entry['providerType'] ?? ''}';
+    final canSignIn = _signInServices.contains(name.toUpperCase());
     return MalSyncProvider(
-      name: '${entry['providerType'] ?? ''}',
+      name: name,
       state: '${entry['state'] ?? ''}',
       count: (entry['count'] as num?)?.toInt(),
-      signingIn: service != null && _signingIn.contains(service.syncId),
-      // Only the four services this app can sign in to carry a flow, and only
-      // the ones with a bridge account can be signed out.
-      onSignIn: service == null ? null : () => unawaited(_signIn(service)),
-      onSignOut: service == null ? null : () => _confirmSignOut(service),
+      signingIn: _signingIn.contains(name),
+      notice: _notices[name],
+      // Only the four services the program has a sign-in for carry both words,
+      // and a tile that has neither stays plain.
+      onSignIn: canSignIn ? () => unawaited(_signIn(name)) : null,
+      onSignOut: canSignIn ? () => _confirmSignOut(name) : null,
     );
   }
-
-  /// The app's own service behind a tile's name. Both sides count their
-  /// services the same way, so the sync id is what joins them.
-  static TrackerProviders? _serviceOf(String name) =>
-      switch (name.toUpperCase()) {
-        'MAL' => TrackerProviders.fromSyncId(1),
-        'ANILIST' => TrackerProviders.fromSyncId(2),
-        'KITSU' => TrackerProviders.fromSyncId(3),
-        'SIMKL' => TrackerProviders.fromSyncId(4),
-        _ => null,
-      };
 
   /// The service the program calls the main list, named as its tile is.
   String? get _master {
@@ -213,127 +196,6 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
 
   /// Their item count: what the answer says a run would touch.
   int get _items => (_answer?['items'] as num?)?.toInt() ?? 0;
-
-  /// MAL-Sync spells a signed-in service's own line `Done`, which is the only
-  /// mark the answer carries for it.
-  static bool _signedIn(Object? state) => '${state ?? ''}'.trim() == 'Done';
-
-  /// Brings the program up to date with the logins the app already holds: a
-  /// service this app is signed in to, and the answer leaves unsigned, gets the
-  /// token the app stores for it.
-  ///
-  /// Only the services the answer names are looked at, and a service it reports
-  /// as signed in is left alone. The exchange that carries a token also chooses
-  /// the service the lists are read from, so the page reads that choice first
-  /// and puts the same one back: opening the page must not move it. The answer
-  /// is read again only when a token actually went over, because that is what
-  /// the tiles would then show.
-  Future<void> _handOverTokens() async {
-    final entries = _answer?['providers'];
-    if (entries is! List) return;
-    final pending = <TrackerProviders>[];
-    for (final entry in entries) {
-      if (entry is! Map) continue;
-      if (_signedIn(entry['state'])) continue;
-      final service = _serviceOf('${entry['providerType'] ?? ''}');
-      if (service != null) pending.add(service);
-    }
-    if (pending.isEmpty) return;
-    final modes = await _listModes();
-    // Without the current choice there is nothing to put back, and moving it
-    // is worse than a tile that stays as it is.
-    if (modes == null) return;
-    final signIns = _signIns;
-    var handed = false;
-    for (final service in pending) {
-      if (await _handOverToken(service)) handed = true;
-    }
-    if (!handed) return;
-    // A sign-in made while this ran chose a service by itself; that choice is
-    // the person's and it stays.
-    if (_signIns == signIns) await _putListModesBack(modes);
-    if (mounted) await _load();
-  }
-
-  /// The tracker's own names for the settings that hold which service the lists
-  /// are read from: the primary one, and the one it falls back to for a type the
-  /// primary cannot hold and for manga when the two halves are tracked apart.
-  static const _listModeKeys = ['syncMode', 'syncModeSimkl'];
-
-  /// Those settings as they stand, or null when they cannot be read: without
-  /// them a hand-over cannot promise to leave the choice alone, so none is
-  /// made.
-  Future<Map<String, Object?>?> _listModes() async {
-    try {
-      final settings = await YuriSyncService().settingsList();
-      if (!settings.containsKey(_listModeKeys.first)) return null;
-      return {
-        for (final key in _listModeKeys)
-          if (settings.containsKey(key)) key: settings[key],
-      };
-    } catch (error) {
-      debugPrint('[MalsyncListSync] could not read the list mode: $error');
-      return null;
-    }
-  }
-
-  /// Those same settings, put back exactly as they were read, so neither the
-  /// anime half nor the manga half moves. No other setting is written.
-  Future<void> _putListModesBack(Map<String, Object?> modes) async {
-    for (final entry in modes.entries) {
-      try {
-        await YuriSyncService().setSetting(entry.key, entry.value);
-      } catch (error) {
-        debugPrint('[MalsyncListSync] could not put ${entry.key} back: $error');
-      }
-    }
-  }
-
-  /// Hands [service]'s stored token to the program, and says whether there was
-  /// one to hand over.
-  ///
-  /// The app's own flows do not all do this: MyAnimeList and AniList push their
-  /// token themselves, Kitsu and Simkl only keep it, so a login made here would
-  /// never reach the lists. A service with no token, or a row that carries
-  /// none, is left alone; a program that refuses the token is only logged, and
-  /// its answer still says what the service does.
-  Future<bool> _handOverToken(TrackerProviders service) async {
-    final provider = service.bridgeProvider;
-    if (provider == null) return false;
-    // Read through the app's write queue, so a login saved a moment ago is
-    // already in the row this sees.
-    final preference = await dbWriteQueue.run(
-      () => trackRepository.getPreferenceById(service.syncId),
-    );
-    final oAuth = _oAuthOf(preference?.oAuth);
-    final token = oAuth?['access_token'];
-    if (token is! String || token.isEmpty) return false;
-    final refresh = oAuth?['refresh_token'];
-    try {
-      await YuriSyncService().setAuthToken(
-        provider,
-        token,
-        refreshToken: refresh is String && refresh.isNotEmpty ? refresh : null,
-      );
-      return true;
-    } catch (error) {
-      debugPrint('[MalsyncListSync] $provider token hand-over failed: $error');
-      return false;
-    }
-  }
-
-  /// The OAuth answer an app login stores as text, where its token lives. The
-  /// keys are the service's own, so the token is read under its own name.
-  static Map<String, dynamic>? _oAuthOf(String? oAuth) {
-    if (oAuth == null || oAuth.isEmpty) return null;
-    try {
-      final decoded = jsonDecode(oAuth);
-      return decoded is Map ? decoded.cast<String, dynamic>() : null;
-    } catch (error) {
-      debugPrint('[MalsyncListSync] unreadable stored login: $error');
-      return null;
-    }
-  }
 
   /// Their Sync button: a run of exactly the answer on screen. The program
   /// writes only what it handed out and accepts each answer once, so its two
@@ -381,254 +243,152 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
     unawaited(_load(discard: true));
   }
 
-  /// The service's own flow, unchanged from the tracker rows: a login made
-  /// here is a login everywhere the app reads it.
-  Future<bool?> _flowFor(TrackerProviders service) {
-    return switch (service) {
-      TrackerProviders.myAnimeList => ref
-          .read(
-            myAnimeListProvider(
-              syncId: service.syncId,
-              itemType: null,
-              widgetRef: ref,
-            ).notifier,
-          )
-          .login(),
-      TrackerProviders.anilist => ref
-          .read(anilistProvider(syncId: service.syncId, widgetRef: ref).notifier)
-          .login(),
-      TrackerProviders.kitsu => _signInToKitsu(),
-      TrackerProviders.simkl => ref
-          .read(
-            simklProvider(
-              syncId: service.syncId,
-              itemType: null,
-              widgetRef: ref,
-            ).notifier,
-          )
-          .login(),
-      _ => Future<bool?>.value(null),
-    };
+  /// The program's own name for a service: its tiles spell them in capitals,
+  /// and every call to it names them in lower case.
+  static String _bridgeName(String name) => name.toLowerCase();
+
+  /// The service named the way a sentence names it, out of the name its tile
+  /// carries: `MAL` is MyAnimeList, `ANILIST` is AniList.
+  static String _label(String name) => MalSyncStyle.serviceName(name);
+
+  /// One line out of an answer, or null when it carries none.
+  static String? _line(Object? value) {
+    final text = '${value ?? ''}'.trim();
+    return text.isEmpty ? null : text;
   }
 
-  /// Runs [service]'s own flow and applies its answer, with the page's own
-  /// limit on the wait: a browser that never comes back stops the wait here
-  /// instead of leaving the tile saying `Signing in…` for five minutes.
-  Future<void> _signIn(TrackerProviders service) async {
-    if (_busy.contains(service.syncId)) return;
-    final name = trackInfos(service.syncId).$2;
+  /// A tile's `Here`: the whole sign-in, in the order the program hands out.
+  ///
+  /// The program decides what the browser is sent to, the port its answer comes
+  /// back on and the one-time value that answer must carry. The app opens that
+  /// address in the browser it is set to, waits on that port, and hands the
+  /// address back; the program reads and keeps the sign-in. A service the
+  /// program cannot sign in to answers with the sentence its tile shows in
+  /// place of a state line.
+  ///
+  /// A browser that never comes back stops the wait at the page's own limit
+  /// instead of leaving the tile saying `Signing in…` until the program's
+  /// helper times out minutes later.
+  Future<void> _signIn(String name) async {
+    if (_busy.contains(name)) return;
     setState(() {
-      _busy.add(service.syncId);
-      _signingIn.add(service.syncId);
+      _busy.add(name);
+      _signingIn.add(name);
+      _notices.remove(name);
     });
-    final flow = _flowFor(service);
-    bool? signedIn;
     try {
-      signedIn = await flow.timeout(_signInLimit);
+      await _signInThroughBridge(name).timeout(_signInLimit);
     } on TimeoutException {
-      // The flow itself is left running: the browser may still come back, and
-      // the login it then makes is applied like any other. The page stops
-      // waiting, says the service did not answer, and draws the line the
-      // program reports again. The helper closes a previous listener before
-      // binding the port, so tapping `Here` again is safe.
-      _signInFailed(name);
-      unawaited(
-        flow.then<void>(
-          (late) => _applySignIn(service, late),
-          onError: (Object error) {
-            debugPrint('[MalsyncListSync] $name late sign-in failed: $error');
-          },
-        ),
-      );
+      // The browser may still come back, but its port was released with the
+      // wait, so tapping `Here` again starts a fresh one.
+      _signInFailed(_label(name));
     } catch (error) {
       debugPrint('[MalsyncListSync] $name sign-in failed: $error');
-      signedIn = false;
+      _signInFailed(_label(name));
     } finally {
       if (mounted) {
         setState(() {
-          _busy.remove(service.syncId);
-          _signingIn.remove(service.syncId);
+          _busy.remove(name);
+          _signingIn.remove(name);
         });
       }
     }
-    if (signedIn == false) _signInFailed(name);
-    if (signedIn == true) await _applySignIn(service, true);
   }
 
-  /// Applies what a finished flow said.
-  ///
-  /// A closed browser is not a failure, so a null answer leaves the tile on the
-  /// line the program reports. A login is told to the program before the page
-  /// reads again, or a Kitsu or Simkl tile would keep its sign-in line: it
-  /// shows what that program holds, and those two never tell it. Signing in is
-  /// the person choosing this service, so it may move which one the lists are
-  /// read from, as MAL-Sync's own page lets it.
-  Future<void> _applySignIn(TrackerProviders service, bool? signedIn) async {
-    if (!mounted || signedIn != true) return;
-    _signIns++;
-    await _handOverToken(service);
+  /// The three steps the program and the browser take, in order: what to open,
+  /// the answer it comes back on, and who is signed in now.
+  Future<void> _signInThroughBridge(String name) async {
+    final provider = _bridgeName(name);
+    final begin = await YuriSyncService().authBegin(provider);
+
+    // A service the program cannot sign in to: its sentence is the tile's.
+    final refusal = _line(begin['error']);
+    if (refusal != null) {
+      _notice(name, refusal);
+      return;
+    }
+
+    final url = _line(begin['url']);
+    final port = (begin['port'] as num?)?.toInt();
+    final state = _line(begin['state']);
+    if (url == null || port == null || state == null) {
+      _notice(name, '${_label(name)} cannot sign in here.');
+      return;
+    }
+
+    final callback = await BrowserCallback.wait(
+      url: url,
+      port: port,
+      limit: _signInLimit,
+    );
+    if (callback == null) {
+      _signInFailed(_label(name));
+      return;
+    }
+
+    final answer = await YuriSyncService().authComplete(
+      provider: provider,
+      callbackUrl: callback,
+      state: state,
+    );
+    // The program's own line says why it would not go through; it is shown as
+    // it came rather than replaced with one of this page's.
+    final failure = _line(answer['error']);
+    if (failure != null) _signInFailed(_label(name), failure);
     if (mounted) await _load();
   }
 
+  /// Puts the program's own sentence on [name]'s tile, where its state line
+  /// would be, until the page reads the services again.
+  void _notice(String name, String line) {
+    if (!mounted) return;
+    setState(() => _notices[name] = line);
+  }
+
   /// The one line a refused or unanswered sign-in gets, named for the service
-  /// so the tile it belongs to is not a guess.
-  void _signInFailed(String name) {
+  /// so the tile it belongs to is not a guess. [reason] is the program's own
+  /// sentence when it gave one.
+  void _signInFailed(String label, [String? reason]) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Could not sign in to $name')));
+      ..showSnackBar(
+        SnackBar(content: Text(reason ?? 'Could not sign in to $label')),
+      );
   }
 
   /// Signing out forgets one service, so it asks first, in the same dialog the
   /// tracker rows use.
-  void _confirmSignOut(TrackerProviders service) {
-    if (_busy.contains(service.syncId)) return;
+  void _confirmSignOut(String name) {
+    if (_busy.contains(name)) return;
     showLogOutDialog(
       context,
-      serviceName: trackInfos(service.syncId).$2,
-      onLogOut: () => unawaited(_signOut(service)),
+      serviceName: _label(name),
+      onLogOut: () => unawaited(_signOut(name)),
     );
   }
 
-  /// Forgets [service] everywhere it is signed in: the bridge's sign-in for
-  /// it first, then the account this app keeps. A refusal leaves the tile as
-  /// it was, which is what the page redraws.
-  Future<void> _signOut(TrackerProviders service) async {
-    if (_busy.contains(service.syncId)) return;
-    final name = trackInfos(service.syncId).$2;
-    setState(() => _busy.add(service.syncId));
+  /// Forgets [name]'s sign-in: the program's own sign-out for that service,
+  /// which clears that login and nothing else. A refusal leaves the tile as it
+  /// was, which is what the page then reads again.
+  Future<void> _signOut(String name) async {
+    if (_busy.contains(name)) return;
+    setState(() => _busy.add(name));
     try {
-      final provider = TrackerProviders.fromSyncId(service.syncId)?.bridgeProvider;
-      if (provider != null) await YuriSyncService().authLogout(provider);
-      await trackRepository.deletePreference(service.syncId);
+      await YuriSyncService().authLogout(_bridgeName(name));
     } catch (error) {
       debugPrint('[MalsyncListSync] $name sign-out failed: $error');
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text('Could not sign out of $name')),
+            SnackBar(content: Text('Could not sign out of ${_label(name)}')),
           );
       }
     } finally {
-      if (mounted) setState(() => _busy.remove(service.syncId));
+      if (mounted) setState(() => _busy.remove(name));
     }
     if (mounted) await _load();
-  }
-
-  /// Kitsu's flow takes an email and a password, so it needs the fields for
-  /// them. The dialog stays open on a refusal, showing why, as the tracker
-  /// row's did; [null] means it was closed without signing in.
-  Future<bool?> _signInToKitsu() async {
-    final email = TextEditingController();
-    final password = TextEditingController();
-    var busy = false;
-    var error = '';
-    try {
-      return await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            Future<void> submit() async {
-              setDialogState(() {
-                busy = true;
-                error = '';
-              });
-              final result = await ref
-                  .read(
-                    kitsuProvider(
-                      syncId: TrackerProviders.kitsu.syncId,
-                      widgetRef: ref,
-                    ).notifier,
-                  )
-                  .login(email.text.trim(), password.text);
-              if (result.$1) {
-                TextInput.finishAutofillContext();
-                if (dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop(true);
-                }
-              } else {
-                setDialogState(() {
-                  busy = false;
-                  error = result.$2;
-                });
-              }
-            }
-
-            final canSubmit =
-                !busy &&
-                email.text.trim().isNotEmpty &&
-                password.text.isNotEmpty;
-            return AlertDialog(
-              title: const Text('Sign in to Kitsu'),
-              content: AutofillGroup(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: email,
-                      autofocus: true,
-                      autofillHints: const [
-                        AutofillHints.email,
-                        AutofillHints.username,
-                      ],
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) => setDialogState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Email or username',
-                      ),
-                    ),
-                    TextField(
-                      controller: password,
-                      obscureText: true,
-                      autofillHints: const [AutofillHints.password],
-                      textInputAction: TextInputAction.done,
-                      onChanged: (_) => setDialogState(() {}),
-                      onSubmitted: (_) {
-                        if (canSubmit) submit();
-                      },
-                      decoration: const InputDecoration(labelText: 'Password'),
-                    ),
-                    if (error.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        error,
-                        style: const TextStyle(
-                          color: Colors.red,
-                          fontSize: MalSyncStyle.smallText,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(null),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: canSubmit ? submit : null,
-                  child: busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Sign in'),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-    } finally {
-      email.dispose();
-      password.dispose();
-    }
   }
 
   @override

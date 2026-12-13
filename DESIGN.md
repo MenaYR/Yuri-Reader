@@ -25,6 +25,7 @@ entry.ps1                      Windows wrapper around entry.sh
 
 - `health.ping` -> `{status, version}`
 - `auth.getUrl` `{provider}` -> `{url}`; `auth.exchange` `{provider, token, refreshToken}` -> `{status}`
+- `auth.begin` `{provider}` -> `{provider, url, port, state}`, or `{provider, error}` for a service this bridge cannot sign in to. `auth.complete` `{provider, callbackUrl, state}` -> `{provider, status, name, picture, error}` - the browser sign-in, owned entirely by the bridge: the service's address, its client id, the address it returns to and the one-time state are decided in the bridge, and so is the token, which it reads out of the returned address, stores, and follows by making that service the one the lists are read from. The app only opens the address and listens on the port. AniList signs in this way (implicit grant, no secret); MyAnimeList, Kitsu and Simkl answer `error` instead, because their sign-in needs a secret or returns to their own page
 - `search.query` `{query, type, provider}` -> `{provider, query, type, results}`
 - `entry.get/update/add/delete` - entry management
 - `entry.list` `{type, status?, provider?}` -> `{provider, type, status, results}` - the tracked list, fetched by malsync's own list classes
@@ -34,10 +35,11 @@ entry.ps1                      Windows wrapper around entry.sh
 - `settings.set/get` `{key, value}`; `settings.list` -> the settings held, credentials excluded
 - Providers: anilist, mal, kitsu, simkl, shikimori, mangabaka
 - Handshake: binary prints `READY:PORT` on stdout; app connects to that port
-- **Only signing in changes which service is used.** `auth.exchange` sets
-  `syncMode` to that provider; every other call uses the configured one and must
-  never write it. A missing `provider` must not fall back to `mal` and persist
-  that - doing so once made saving progress look like being logged out
+- **Only signing in changes which service is used.** `auth.exchange` and
+  `auth.complete` set `syncMode` to that provider; every other call uses the
+  configured one and must never write it. A missing `provider` must not fall
+  back to `mal` and persist that - doing so once made saving progress look like
+  being logged out
 - The service process must keep both of its pipes drained for its whole life;
   see `code-thread-program`. The spawner's `READY` read used to close stdout,
   which killed the service mid-request and left the app waiting forever

@@ -15,6 +15,14 @@
   another service is missing, and a sync writes only what that page showed
 
 #### Changed
+- The List Sync page signs in through the tracker program: its Here opens the
+  browser, the program keeps the sign-in and names the account, and its cross
+  signs that service out of the program and nothing else. The page no longer
+  copies the app's own tracking logins into the program, so a login made in the
+  app's tracking settings is not shown as a signed-in List Sync service
+- A service the tracker program cannot sign in to says why on its own List Sync
+  tile, in one line, instead of opening a sign-in that would never reach the
+  lists
 - The MAL-Sync Settings account block shows the signed-in account's own picture
   and name, with the service's name under them, instead of the service's first
   letter, and it fills in as soon as a sign-in or sign-out happens

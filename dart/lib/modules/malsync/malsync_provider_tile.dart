@@ -29,6 +29,7 @@ class MalSyncProvider {
     this.state = '',
     this.count,
     this.signingIn = false,
+    this.notice,
     this.onSignIn,
     this.onSignOut,
   });
@@ -53,6 +54,12 @@ class MalSyncProvider {
   /// that looked unchanged would read as a tap that never happened. Nothing to
   /// tap then: the word is gone, and the page also ignores a second tap.
   final bool signingIn;
+
+  /// What the tracker program answered about a sign-in it cannot make for this
+  /// service, in its own words, drawn in place of [state] until the page reads
+  /// the services again. It is that program's sentence, not a translation of
+  /// it, so a service that refuses says why itself.
+  final String? notice;
 
   /// How many entries the service's list holds, or null when the program was
   /// not asked or could not answer: their page prints `??` for that, never a
@@ -254,10 +261,13 @@ class MalSyncProviderGrid extends StatelessWidget {
   /// The anchored word starts the sign-in only when the page handed one over;
   /// without a flow the line stays plain text, so it never promises an action.
   /// A running sign-in takes the line's place, so the tile answers the tap the
-  /// moment it happens.
+  /// moment it happens, and so does the sentence the program answered with when
+  /// it cannot sign this service in at all.
   Widget _state(BuildContext context, MalSyncProvider provider) {
     final style = _lineStyle(context);
     if (provider.signingIn) return Text('Signing in…', style: style);
+    final notice = provider.notice;
+    if (notice != null && notice.isNotEmpty) return Text(notice, style: style);
     final segments = _stateSegments(provider.state);
     if (segments.isEmpty) return const SizedBox.shrink();
     final onSignIn = provider.onSignIn;
