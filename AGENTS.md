@@ -1,5 +1,7 @@
 # Yuri-Reader
 
+DO NOT EDIT `dart/vendor` or `ts/vendor/`. IF there is a bug belonging to them, do NOT edit them, do NOT include the fix only in this
+
 ## What this project is (3 parts)
 
 1. **mangayomi part** - upstream app (submodule `dart/vendor/mangayomi`,
@@ -106,3 +108,4 @@ next push by anyone.
 `dart analyze` on the composed tree is the fast gate: `./entry.sh analyze`.
 `flutter clean` - it throws away the Rust build cache. Avoid it to reduce build time.
 Changes with `./AGENTS.md`,`./README.md` or must not be pushed without human approval.
+
