@@ -83,6 +83,11 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
   /// must not be pushed again and again.
   bool _reconciled = false;
 
+  /// Sign-ins finished from a tile. A hand-over already running must not put
+  /// the list mode back over one of these: a sign-in is the person choosing
+  /// the service, and only the page's own opening may not choose.
+  int _signIns = 0;
+
   @override
   void initState() {
     super.initState();
@@ -203,20 +208,70 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
   /// token the app stores for it.
   ///
   /// Only the services the answer names are looked at, and a service it reports
-  /// as signed in is left alone. The answer is read again only when a token
-  /// actually went over, because that is what the tiles would then show.
+  /// as signed in is left alone. The exchange that carries a token also chooses
+  /// the service the lists are read from, so the page reads that choice first
+  /// and puts the same one back: opening the page must not move it. The answer
+  /// is read again only when a token actually went over, because that is what
+  /// the tiles would then show.
   Future<void> _handOverTokens() async {
     final entries = _answer?['providers'];
     if (entries is! List) return;
-    var handed = false;
+    final pending = <TrackerProviders>[];
     for (final entry in entries) {
       if (entry is! Map) continue;
       if (_signedIn(entry['state'])) continue;
       final service = _serviceOf('${entry['providerType'] ?? ''}');
-      if (service == null) continue;
+      if (service != null) pending.add(service);
+    }
+    if (pending.isEmpty) return;
+    final modes = await _listModes();
+    // Without the current choice there is nothing to put back, and moving it
+    // is worse than a tile that stays as it is.
+    if (modes == null) return;
+    final signIns = _signIns;
+    var handed = false;
+    for (final service in pending) {
       if (await _handOverToken(service)) handed = true;
     }
-    if (handed && mounted) await _load();
+    if (!handed) return;
+    // A sign-in made while this ran chose a service by itself; that choice is
+    // the person's and it stays.
+    if (_signIns == signIns) await _putListModesBack(modes);
+    if (mounted) await _load();
+  }
+
+  /// The tracker's own names for the settings that hold which service the lists
+  /// are read from: the primary one, and the one it falls back to for a type the
+  /// primary cannot hold and for manga when the two halves are tracked apart.
+  static const _listModeKeys = ['syncMode', 'syncModeSimkl'];
+
+  /// Those settings as they stand, or null when they cannot be read: without
+  /// them a hand-over cannot promise to leave the choice alone, so none is
+  /// made.
+  Future<Map<String, Object?>?> _listModes() async {
+    try {
+      final settings = await YuriSyncService().settingsList();
+      if (!settings.containsKey(_listModeKeys.first)) return null;
+      return {
+        for (final key in _listModeKeys)
+          if (settings.containsKey(key)) key: settings[key],
+      };
+    } catch (error) {
+      debugPrint('[MalsyncListSync] could not read the list mode: $error');
+      return null;
+    }
+  }
+
+  /// Those same settings, put back exactly as they were read, so neither the
+  /// anime half nor the manga half moves. No other setting is written.
+  Future<void> _putListModesBack(Map<String, Object?> modes) async {
+    for (final entry in modes.entries) {
+      try {
+        await YuriSyncService().setSetting(entry.key, entry.value);
+      } catch (error) {
+        debugPrint('[MalsyncListSync] could not put ${entry.key} back: $error');
+      }
+    }
   }
 
   /// Hands [service]'s stored token to the program, and says whether there was
@@ -364,7 +419,10 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
     // A closed browser is not a failure. The program is told the token before
     // the page reads again, or a Kitsu or Simkl tile would keep its sign-in
     // line: it shows what that program holds, and those two never tell it.
+    // Signing in is the person choosing this service, so it may move which one
+    // the lists are read from, as MAL-Sync's own page lets it.
     if (signedIn == true) {
+      _signIns++;
       await _handOverToken(service);
       await _load();
     }
