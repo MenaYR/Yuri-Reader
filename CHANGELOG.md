@@ -5,6 +5,8 @@
 ### [2026-12-13]
 
 #### Fixed
+- A person's manga list shows chapter progress again, instead of an empty
+  line: a row counts the chapters read, and the volumes stay in their own place
 - An episode's opening and ending skip works again: the id the skip service
   asks about now comes from the entry the title is matched to in MAL-Sync, so
   the skip no longer depends on the rows the app's own trackers used to write

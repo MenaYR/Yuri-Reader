@@ -105,6 +105,12 @@ function localAddress(params: Record<string, unknown>, type: 'anime' | 'manga'):
 
 /// One entry of the tracked list, in the shape a list needs: what to draw
 /// (title, cover, progress) and how to open it (url, mediaId).
+///
+/// malsync counts both kinds in `watchedEp`: the episodes watched for an anime
+/// and the chapters read for a manga. The volume counters are the separate
+/// `readVol` / `totalVol`, and almost no account fills them in, so a manga row
+/// built from them read "Chapter: 0/0". The app draws `progress` / `total` as
+/// chapters for a manga, and the volumes stay in their own slots beside it.
 function listEntryToJson(entry: listElement): Record<string, unknown> {
   const isAnime = entry.type === 'anime';
   return {
@@ -114,8 +120,8 @@ function listEntryToJson(entry: listElement): Record<string, unknown> {
     title: entry.title,
     url: entry.url,
     score: entry.score,
-    progress: isAnime ? entry.watchedEp : entry.readVol ?? 0,
-    total: isAnime ? entry.totalEp : entry.totalVol ?? 0,
+    progress: entry.watchedEp,
+    total: entry.totalEp ?? 0,
     volume: isAnime ? null : entry.readVol ?? 0,
     totalVolume: isAnime ? null : entry.totalVol ?? 0,
     status: entry.status,
