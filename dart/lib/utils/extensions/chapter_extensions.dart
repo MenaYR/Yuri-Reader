@@ -104,6 +104,84 @@ extension ChapterExtension on Chapter {
     cancelDownloads(download.id);
   }
 
+  /// MAL-Sync's "Start reading?" question, asked when the reader opens rather
+  /// than when a chapter ends: an entry that is not started yet gets one
+  /// chance to enter the list, and a Yes writes status reading (1).
+  ///
+  /// It is asked only when tracking is on for this title and not set to the
+  /// manual action. Anything that cannot be read - the settings, the entry -
+  /// skips the question, so it never blocks the progress sent later.
+  Future<void> askStartTracking() async {
+    final manga = this.manga.value;
+    if (manga == null) return;
+    final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
+
+    Map<String, dynamic> settings;
+    try {
+      settings = await YuriSyncService().settingsList();
+    } catch (error) {
+      debugPrint('[TrackStart] tracking settings unavailable: $error');
+      return;
+    }
+    if (settings['readerTracking'] == false) return;
+    if (settings['autoTrackingMode$type'] == 'manual') return;
+
+    final matchUrl = _matchUrlFor(manga);
+    int? status;
+    String? entryUrl;
+    try {
+      final result = await YuriSyncService().entryFind(
+        title: manga.name!,
+        type: type,
+        url: matchUrl,
+      );
+      final entry = result['entry'];
+      if (entry is! Map) return;
+      status = (entry['status'] as num?)?.toInt();
+      final url = entry['url'];
+      if (url is String && url.isNotEmpty) entryUrl = url;
+    } catch (error) {
+      debugPrint('[TrackStart] could not read the entry: $error');
+      return;
+    }
+
+    // Already started (reading, completed, on hold, dropped, rereading).
+    final started = status != null && status != 0 && status != 5 && status != 7;
+    if (started) return;
+    final targetUrl = entryUrl ?? matchUrl;
+    if (targetUrl == null) return;
+
+    final (ok, _) = await _confirmWithScore(
+      manga.itemType == ItemType.anime ? 'Start watching?' : 'Start reading?',
+    );
+    if (!ok) return;
+    try {
+      await YuriSyncService().entryUpdate(
+        url: targetUrl,
+        type: type,
+        status: 1, // malsync status.Watching, which manga reads as reading
+      );
+      // The panel shows the new status without leaving the reader.
+      malsyncSyncTick.value++;
+    } catch (error) {
+      debugPrint('[TrackStart] could not set the status: $error');
+      showMalSyncFlash('Could not set the status', error: true);
+    }
+  }
+
+  /// The match the user picked by hand, stored on the MAL-Sync track row: a
+  /// fresh title search can land on a different entry, and then the user's own
+  /// entry never moves.
+  String? _matchUrlFor(Manga manga) {
+    final match = isar.tracks
+        .filter()
+        .mangaIdEqualTo(manga.id!)
+        .syncIdEqualTo(TrackerProviders.malsync.syncId)
+        .findFirstSync();
+    final url = match?.trackingUrl;
+    return url != null && url.isNotEmpty ? url : null;
+  }
+
   /// The automatic bump when the completion share is crossed: the engine's
   /// reader-tracking switch turns it off, its mode keeps it for the manual
   /// action alone, and `delay` (seconds, the way the engine counts it) waits
@@ -168,13 +246,7 @@ extension ChapterExtension on Chapter {
     // The match the user picked by hand is stored on the MAL-Sync track row.
     // The bridge has to write to that entry: a fresh title search can land on
     // a different entry, and then the user's own entry never moves.
-    final match = isar.tracks
-        .filter()
-        .mangaIdEqualTo(manga.id!)
-        .syncIdEqualTo(TrackerProviders.malsync.syncId)
-        .findFirstSync();
-    final url = match?.trackingUrl;
-    final matchUrl = url != null && url.isNotEmpty ? url : null;
+    final matchUrl = _matchUrlFor(manga);
     if (kDebugMode) {
       debugPrint('[TrackUpdate] matchUrl=$matchUrl');
     }
@@ -191,10 +263,10 @@ extension ChapterExtension on Chapter {
     unawaited(_syncWithConfirmations(manga, chapterNumber, matchUrl));
   }
 
-  /// The MAL-Sync-style questions before a bump: "Start reading?" when the
-  /// entry is not started, and "Set as completed?" when the chapter is the
-  /// last one. Saying no to the first skips the write; saying no to the second
-  /// still bumps the progress but leaves the status reading.
+  /// The MAL-Sync-style question before a bump: "Set as completed?" when the
+  /// chapter is the last one. Saying no still bumps the progress but leaves the
+  /// status reading. The "Start reading?" question is not here: the reader
+  /// asks it when it opens, so a title it cannot read is asked once.
   static Future<void> _syncWithConfirmations(
     Manga manga,
     int chapterNumber,
@@ -203,7 +275,6 @@ extension ChapterExtension on Chapter {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     int? total;
-    int? status;
     List<Map<String, dynamic>> scoreOptions = [];
     try {
       final result = await YuriSyncService().entryFind(
@@ -214,7 +285,6 @@ extension ChapterExtension on Chapter {
       final entry = result['entry'];
       if (entry is Map) {
         total = (entry['totalEpisodes'] as num?)?.toInt();
-        status = (entry['status'] as num?)?.toInt();
       }
       final options = result['scoreOptions'];
       if (options is List) {
@@ -227,15 +297,6 @@ extension ChapterExtension on Chapter {
       debugPrint(
         '[TrackUpdate] could not read the entry before syncing: $error',
       );
-    }
-
-    // "Start reading?" - the entry is not started (plan to read / considering).
-    final started = status != null && status != 0 && status != 5 && status != 7;
-    if (!started) {
-      final (ok, _) = await _confirmWithScore(
-        manga.itemType == ItemType.anime ? 'Start watching?' : 'Start reading?',
-      );
-      if (!ok) return;
     }
 
     // "Set as completed?" - this is the last chapter/episode. The bar carries

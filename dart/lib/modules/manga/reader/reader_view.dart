@@ -408,6 +408,11 @@ class _MangaChapterPageGalleryState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       downloadAhead(ref, chapter);
+      // MAL-Sync asks "Start reading?" when a chapter finishes; here it is
+      // asked as soon as the reader opens, so the entry it belongs to is
+      // decided before any progress is sent. A "no", or anything it cannot
+      // read, leaves the later bump untouched.
+      unawaited(chapter.askStartTracking());
     });
   }
 
