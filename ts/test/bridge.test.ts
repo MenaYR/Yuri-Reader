@@ -112,6 +112,53 @@ test('signing out of a named service leaves the service the app is set to alone'
   assert.equal(settings.handleSettingsGet({ key: 'malToken' }).value, 'signed-in');
 });
 
+test('the AniList address starts the token sign-in on this app return', () => {
+  // AniList refuses an authorize address that does not name its grant, so the
+  // one the bridge hands out always names `token`, on a computer and on a
+  // phone, and comes back to this app's own address rather than another
+  // program's.
+  const returns = 'http://localhost:43824/success?code=1337';
+  const desktop = auth.handleAuthBegin({ provider: 'anilist' });
+  const desktopUrl = new URL(String(desktop.url));
+  assert.equal(desktopUrl.origin + desktopUrl.pathname, 'https://anilist.co/api/v2/oauth/authorize');
+  assert.equal(desktopUrl.searchParams.get('client_id'), '13587');
+  assert.equal(desktopUrl.searchParams.get('response_type'), 'token');
+  assert.equal(desktopUrl.searchParams.get('redirect_uri'), returns);
+  assert.equal(desktopUrl.searchParams.get('state'), desktop.state);
+  assert.equal(desktop.port, 43824);
+
+  const platform = process.platform;
+  Object.defineProperty(process, 'platform', { value: 'android' });
+  try {
+    const phone = auth.handleAuthBegin({ provider: 'anilist' });
+    const phoneUrl = new URL(String(phone.url));
+    assert.equal(phoneUrl.searchParams.get('client_id'), '13588');
+    assert.equal(phoneUrl.searchParams.get('response_type'), 'token');
+    assert.equal(phoneUrl.searchParams.get('redirect_uri'), returns);
+    assert.equal(phoneUrl.searchParams.get('state'), phone.state);
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform });
+  }
+});
+
+test('no sign-in address handed out belongs to another program', () => {
+  // Every address a caller can get is `auth.begin`'s, so it either starts its
+  // own grant and returns here, or there is no address at all: an address that
+  // goes back to malsync or to a service's own page would hand the answer to
+  // that program instead of to this app.
+  const begun = auth.handleAuthGetUrl({ provider: 'anilist' });
+  const url = new URL(String(begun.url));
+  assert.equal(url.hostname, 'anilist.co');
+  assert.equal(url.searchParams.get('response_type'), 'token');
+  assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost:43824/success?code=1337');
+
+  for (const provider of ['mal', 'kitsu', 'simkl', 'shikimori', 'mangabaka']) {
+    const answer = auth.handleAuthGetUrl({ provider });
+    assert.equal(answer.url, undefined, `${provider} still hands out an address`);
+    assert.equal(typeof answer.error, 'string', `${provider} says no line`);
+  }
+});
+
 test('a write that names a service leaves the service the lists read alone', async (t) => {
   // Naming a service is the app's way of writing to an account it is not set
   // to. It used to store that name as the one the lists are read from, so

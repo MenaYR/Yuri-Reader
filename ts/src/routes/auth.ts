@@ -5,20 +5,12 @@ import { api } from '../shim/api';
 import { getListbyType } from '../../vendor/malsync/src/_provider/listFactory';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 
-const authUrls: Record<string, string> = {
-  anilist: 'https://anilist.co/api/v2/oauth/authorize?client_id=1487&response_type=token',
-  mal: 'https://malsync.moe/mal/oauth',
-  kitsu: 'https://kitsu.app/404?mal-sync=authentication',
-  simkl: 'https://simkl.com/oauth/authorize?response_type=code&client_id=c898d1d7e4f1760f6c8cc94d95f7b92e&redirect_uri=https://simkl.com/apps/chrome/mal-sync/connected/',
-  shikimori: 'https://shikimori.one/oauth/authorize?client_id=z3NJ84kK9iy5NU6SnhdCDB38rr4-jFIJ67bMIUDzdoo&redirect_uri=https%3A%2F%2Fmalsync.moe%2Fshikimori%2Foauth&response_type=code&scope=user_rates',
-  mangabaka: 'https://malsync.moe/mangabaka/oauth',
-};
-
+/// The address a service's sign-in starts on, answered by `auth.begin` and
+/// nothing else. An address that names another program's return cannot be
+/// handed out here: its answer would go to that program rather than to this
+/// app, so no such address is kept.
 export function handleAuthGetUrl(params: Record<string, unknown>): Record<string, unknown> {
-  const provider = params.provider as string;
-  const url = authUrls[provider];
-  if (!url) throw new Error(`Unknown provider: ${provider}`);
-  return { url };
+  return handleAuthBegin(params);
 }
 
 /// The sync mode each service signs in to.
@@ -101,12 +93,16 @@ const pendingStates: Record<string, string> = {};
 /// The services this bridge cannot finish a sign-in for, and the one line that
 /// says why. None of them can be worked around here: MyAnimeList and Kitsu read
 /// their sign-in out of a request the app cannot make without a secret it does
-/// not hold, and Simkl sends the browser back to Simkl's own page rather than to
-/// this app.
+/// not hold, and Simkl, Shikimori and Mangabaka send the browser back to their
+/// own page or to malsync's rather than to this app.
 const refusedSignIns: Record<string, string> = {
   mal: 'MyAnimeList needs an app secret this bridge does not hold, so it cannot sign in here.',
   kitsu: 'Kitsu needs an app secret this bridge does not hold, so it cannot sign in here.',
   simkl: 'Simkl sends the browser back to Simkl instead of this app, so it cannot sign in here.',
+  shikimori:
+    'Shikimori sends the browser back to malsync instead of this app, so it cannot sign in here.',
+  mangabaka:
+    'Mangabaka sends the browser back to malsync instead of this app, so it cannot sign in here.',
 };
 
 /// What the app opens and listens for when a reader presses a service's `Here`.

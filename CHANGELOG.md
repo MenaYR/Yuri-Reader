@@ -43,6 +43,9 @@
 - A sign-in that never answers no longer leaves its List Sync tile waiting: the
   tile says it is signing in, gives up after a minute and a half with a message
   naming the service, and can be tapped again
+- Signing in to AniList from List Sync reaches AniList's page instead of being
+  turned away there, and the only sign-in address the tracker program hands out
+  is the one that comes back to this app
 
 ### [2026-12-12]
 
