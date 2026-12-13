@@ -31,10 +31,17 @@ const modeProviders: Record<string, string> = {
 
 /// The account a provider's list class reads out of the service. Every one of
 /// them has this call, and it is that service's own "who am I" endpoint: the
-/// Viewer query on AniList, `users/@me` on MyAnimeList, the signed-in user on
-/// Kitsu, the settings page on Simkl, and the same for Shikimori and MangaBaka.
+/// Viewer query on AniList, the signed-in user on Kitsu, the settings page on
+/// Simkl, and the same for Shikimori and MangaBaka. MyAnimeList is asked by its
+/// own address instead, see [askMyAnimeList].
 interface AccountSource {
   getUserObject(): Promise<{ username?: unknown; picture?: unknown; href?: unknown }>;
+}
+
+/// MyAnimeList's list class also carries the service's own request helper, so
+/// the account call can name the fields that helper puts on the address.
+interface FieldAccountSource extends AccountSource {
+  apiCall(options: { type: 'GET'; path: string; fields: string[] }): Promise<unknown>;
 }
 
 interface Profile {
@@ -80,12 +87,36 @@ function failureText(error: unknown): string {
 
 /// The account behind [mode]'s sign-in, from the service's own account call.
 async function askService(mode: string): Promise<Profile> {
-  const list = getListbyType(mode, [definitions.status.All, 'anime']) as unknown as AccountSource;
+  const list = getListbyType(
+    mode,
+    [definitions.status.All, 'anime'],
+  ) as unknown as FieldAccountSource;
+  if (mode === 'MAL' || mode === 'MALAPI') return askMyAnimeList(list);
   const account = await list.getUserObject();
   return {
     name: asText(account?.username),
     picture: asText(account?.picture),
     href: asText(account?.href),
+  };
+}
+
+/// MyAnimeList's account, asked for by its own address with the picture field
+/// named: the service leaves `picture` out of its answer unless the request
+/// asks for it, and the engine's `users/@me` call asks for nothing. That list
+/// class's request helper adds `fields=picture` to the address and sends the
+/// token the sign-in already stored. The service names no profile page, so the
+/// link is the one the engine builds from the name.
+async function askMyAnimeList(list: FieldAccountSource): Promise<Profile> {
+  const account = (await list.apiCall({
+    type: 'GET',
+    path: 'users/@me',
+    fields: ['picture'],
+  })) as { name?: unknown; picture?: unknown } | null | undefined;
+  const name = asText(account?.name);
+  return {
+    name,
+    picture: asText(account?.picture),
+    href: name ? `https://myanimelist.net/profile/${name}` : null,
   };
 }
 

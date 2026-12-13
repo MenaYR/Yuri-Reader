@@ -31,6 +31,8 @@
   so a thumb finds it, while the rest of the tile stays still
 
 #### Fixed
+- A MyAnimeList account signed in to the tracker program shows its own picture
+  in the MAL-Sync Settings account block, instead of the service's first letter
 - Opening the List Sync page no longer reports a crash for every tracking
   service that is not signed in, or that does not support the chosen type:
   those are the state lines the page already shows, and nothing is logged
