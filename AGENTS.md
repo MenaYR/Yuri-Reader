@@ -4,13 +4,8 @@ DO NOT EDIT `dart/vendor/mangayomi/**` or `ts/vendor/malsync/**`. IF there is a 
 
 ## What this project is (3 parts)
 
-1. **mangayomi part** - upstream app (submodule `dart/vendor/mangayomi`,
-   Apache-2.0). The pin is the legacy fork,
-   `https://github.com/mangayomi-forked/mangayomi-forked`, which stays at
-   the layout from before the upstream's later module reorganisation
-   (`shiori`/`material_ui`). The overlay targets that layout; it is not ported to
-   the reorganised upstream.
-2. **malsync part** - upstream tracker service (submodule `ts/vendor/malsync`, GPL-3.0)
+1. **mangayomi part** - upstream app (submodule `dart/vendor/mangayomi`). 
+2. **malsync part** - upstream tracker service (submodule `ts/vendor/malsync`)
 3. **my bridge part** - `dart/` + `ts/`:
    - `dart/` - my dart bridge, **compiled with mangayomi** (overlaid onto the
      mangayomi tree at compose time; mangayomi submodule at `dart/vendor/`)
