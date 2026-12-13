@@ -29,6 +29,7 @@ class MalSyncProvider {
     this.signedIn = false,
     this.count,
     this.onSignIn,
+    this.onSignOut,
   });
 
   /// The service, in their letter case: `MAL`, `ANILIST`, and so on.
@@ -46,14 +47,19 @@ class MalSyncProvider {
   /// app has no flow for the service, and the word is then not a link, so the
   /// tile does not promise an action it cannot take.
   final VoidCallback? onSignIn;
+
+  /// Forgets this service's login, as their red `X` does. Null when nothing
+  /// can be forgotten, and no `X` is drawn then.
+  final VoidCallback? onSignOut;
 }
 
 /// The provider tiles of their `settings-list-sync.vue`: a wrapped row of
 /// light rounded cards, each with the service's name, its state and its list
-/// size, and the red `Main` badge over the service the tracker program is set
-/// to.
+/// size, and above each card the badges their `provider-item-header` carries -
+/// the red `Main` over the service the tracker program is set to, or the
+/// `Done` of a signed-in one with the `X` that signs it out.
 ///
-/// The badge only marks that service. The program is told which one it is
+/// `Main` only marks that service. The program is told which one it is
 /// through its own `syncMode` setting, which the MAL-Sync settings screen
 /// edits, so no control for it lives here.
 class MalSyncProviderGrid extends StatelessWidget {
@@ -70,12 +76,19 @@ class MalSyncProviderGrid extends StatelessWidget {
   /// is the one their page calls the main list; the rest are mirrored from it.
   final String? master;
 
-  /// Their cards sit 5px apart with the badge's own gap above them; the badge
-  /// is 18px tall and lies 6px over the card it marks.
+  /// Their cards sit 5px apart. Above each card is one room, the same size on
+  /// every tile so the cards line up: an 18px badge lying 6px over the card's
+  /// top edge, the rest of the room standing in for a finger on the `X`.
   static const _gap = 5.0;
   static const _badgeHeight = 18.0;
   static const _badgeOverlap = 6.0;
   static const _tileWidth = 170.0;
+
+  /// A small glyph still needs a comfortable finger, so the `X` is hit over a
+  /// 36px box, and the room above the card is laid out around that box.
+  static const _headerTapSize = 36.0;
+  static const _badgeTop = (_headerTapSize - _badgeHeight) / 2;
+  static const _headerRoom = _badgeTop + _badgeHeight - _badgeOverlap;
 
   @override
   Widget build(BuildContext context) {
@@ -89,14 +102,15 @@ class MalSyncProviderGrid extends StatelessWidget {
     );
   }
 
-  /// One tile: the badge in the room kept above the card, then the card
-  /// itself. The room is kept on every tile so the cards line up whether or
-  /// not one of them is marked.
+  /// One tile: the header in the room kept above the card, then the card
+  /// itself. The room is kept on every tile, marked or not, so the cards line
+  /// up.
   Widget _tile(BuildContext context, MalSyncProvider provider, bool isMaster) {
+    final header = _header(context, provider, isMaster);
     return Stack(
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: _badgeHeight - _badgeOverlap),
+          padding: const EdgeInsets.only(top: _headerRoom),
           child: Container(
             width: _tileWidth,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -124,32 +138,84 @@ class MalSyncProviderGrid extends StatelessWidget {
             ),
           ),
         ),
-        if (isMaster)
+        if (header != null)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            child: Center(
-              child: Container(
-                height: _badgeHeight,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: MalSyncStyle.secondary,
-                  borderRadius: BorderRadius.circular(MalSyncStyle.miniRadius),
-                ),
-                child: Text(
-                  'Main',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: MalSyncStyle.tinyText,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
+            height: _headerTapSize,
+            child: Center(child: header),
           ),
       ],
+    );
+  }
+
+  /// What sits above the card, as their `provider-item-header` does: the red
+  /// `Main` for the main list, or the `Done` of a signed-in mirrored service
+  /// with the `X` that signs it out beside it.
+  Widget? _header(
+    BuildContext context,
+    MalSyncProvider provider,
+    bool isMaster,
+  ) {
+    if (isMaster) return _badge('Main', MalSyncStyle.secondary);
+    if (!provider.signedIn) return null;
+    final onSignOut = provider.onSignOut;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _badge('Done', MalSyncStyle.primary),
+        if (onSignOut != null) ...[
+          const SizedBox(width: 5),
+          _signOut(context, onSignOut),
+        ],
+      ],
+    );
+  }
+
+  /// A rounded badge in the header, 18px tall as their buttons there are.
+  Widget _badge(String label, Color color) {
+    return Container(
+      height: _badgeHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(MalSyncStyle.miniRadius),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: MalSyncStyle.tinyText,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  /// Their red `X`: a small square, hit over the whole header room so a thumb
+  /// finds it, which takes down that one service's login.
+  Widget _signOut(BuildContext context, VoidCallback onSignOut) {
+    return GestureDetector(
+      onTap: onSignOut,
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: _headerTapSize,
+        height: _headerTapSize,
+        child: Center(
+          child: Container(
+            width: 20,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: MalSyncStyle.secondary,
+              borderRadius: BorderRadius.circular(MalSyncStyle.miniRadius),
+            ),
+            child: const Icon(Icons.close, size: 14, color: Colors.white),
+          ),
+        ),
+      ),
     );
   }
 
