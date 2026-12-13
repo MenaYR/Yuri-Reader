@@ -5,6 +5,11 @@
 ### [2026-12-13]
 
 #### Added
+- The List Sync page looks like MAL-Sync's own: the anime/manga switch and the
+  service tiles in one card, a red Main badge on the service the lists are read
+  from, a Mirror badge with a cross to sign out on the other services you are
+  signed in to, then the number of entries to sync with a Sync button and the
+  entries that differ underneath
 - The List Sync page shows each tracking service's state and list size, the
   entries whose progress, score or status differ between them, and the titles
   another service is missing, and a sync writes only what that page showed
