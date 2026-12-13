@@ -61,9 +61,22 @@ esac
 # building from. The lock covers the whole command, and it is re-taken through
 # flock so that helper processes started by the build (the Android bridge, for
 # one) do not inherit it and hold it after their parent is gone.
+#
+# `run` holds the lock for as long as the app stays open, which is the whole
+# point of `run` and also means a check started from another terminal waits an
+# hour for a session that may never end. A read-only command therefore waits
+# briefly and then works on the tree already composed, instead of blocking.
 if [ -z "${YR_CHECKOUT_LOCKED:-}" ]; then
   export YR_CHECKOUT_LOCKED=1
-  exec flock -w 3600 -o "$ROOT/.build.lock" "$0" "$@"
+  case "$1" in
+    analyze|test)
+      if ! flock -w 15 -o "$ROOT/.build.lock" "$0" "$@"; then
+        echo "entry: a session holds the checkout lock; checking the tree as it stands" >&2
+        cd "$OUT" && exec flutter "$@"
+      fi ;;
+    *)
+      exec flock -w 3600 -o "$ROOT/.build.lock" "$0" "$@" ;;
+  esac
 fi
 
 "$ROOT/.scripts/sync.sh" "$TARGET"
