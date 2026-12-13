@@ -22,6 +22,9 @@ first and only when the overlay or the upstream pin changed:
 .\entry.ps1 run                # Windows PowerShell, same arguments
 ```
 - **Do not build a release locally.** It takes too long. For dev testing, use debug build mode.
+- `./entry.sh --simulate-prebuild dart` prepares the composed tree and stops
+  before compiling, so `.build/app` can be read exactly as the compiler would
+  see it.
 - `flutter clean` is refused by the entry point: it deletes the Rust build cache and forces a full rebuild.
 
 Requirements, per platform: Flutter stable and Rust installed through **rustup**
