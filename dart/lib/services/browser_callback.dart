@@ -133,9 +133,11 @@ class _Wait {
       if (request.uri.path == _answerPath) {
         final fragment = request.uri.queryParameters['address'] ?? '';
         final returned = _returned;
-        _complete(
-          returned == null || fragment.isEmpty ? null : '$returned$fragment',
-        );
+        // A service that answers in the fragment (a token) puts nothing in the
+        // address's query, so the fragment is the whole answer. A service that
+        // answers in the query (a code) already has it there, and sends no
+        // fragment; the address as it came back is that answer.
+        _complete(returned == null ? null : '$returned$fragment');
         response.write(_donePage);
       } else if (request.uri.path == '/favicon.ico') {
         response.statusCode = HttpStatus.noContent;
