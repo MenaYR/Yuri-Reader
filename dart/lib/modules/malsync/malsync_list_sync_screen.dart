@@ -753,9 +753,12 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
 
   /// Their `FormSwitch` over its two options: a pill track, the chosen half
   /// filled with their primary colour.
+  ///
+  /// The track has no height of its own, as their own switch has none: it
+  /// grows to the taller of the two labels, so no word can leave the pill
+  /// whatever size the text is drawn at.
   Widget _typeSwitch(BuildContext context) {
     return Container(
-      height: MalSyncStyle.pillHeight,
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: MalSyncStyle.foreground(context),
@@ -765,16 +768,23 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
         ),
         borderRadius: BorderRadius.circular(MalSyncStyle.pillRadius),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _typeOption(context, 'Anime', !_manga, () => _setType(false)),
-          _typeOption(context, 'Manga', _manga, () => _setType(true)),
-        ],
+      // Their `align-items: stretch`: both halves are as tall as the track,
+      // which the intrinsic height makes the taller of the two labels.
+      child: IntrinsicHeight(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _typeOption(context, 'Anime', !_manga, () => _setType(false)),
+            _typeOption(context, 'Manga', _manga, () => _setType(true)),
+          ],
+        ),
       ),
     );
   }
 
+  /// One half of the switch: their `.label`, with its 5px by 10px padding, and
+  /// the pill radius on the fill so a chosen half is a pill of its own.
   Widget _typeOption(
     BuildContext context,
     String label,
@@ -785,7 +795,7 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? MalSyncStyle.primary : Colors.transparent,

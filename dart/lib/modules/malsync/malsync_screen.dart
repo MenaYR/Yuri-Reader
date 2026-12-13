@@ -286,16 +286,19 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
     );
   }
 
-  /// Their pill buttons and pill dropdowns: 30px tall, 15px radius, a 2px
-  /// outline over the surface colour.
+  /// Their pill buttons: 15px radius, a 2px outline over the surface colour,
+  /// and 5px by 10px of room around the label.
+  ///
+  /// The pill has no height of its own, so a taller label (a larger text size
+  /// than the page was drawn for) makes the pill taller instead of leaving the
+  /// pill.
   Widget _pill(
     BuildContext context, {
     required Widget child,
     VoidCallback? onTap,
   }) {
     final pill = Container(
-      height: MalSyncStyle.pillHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: MalSyncStyle.control(
         context,
         radius: MalSyncStyle.pillRadius,
@@ -316,8 +319,7 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
         _load();
       },
       child: Container(
-        height: MalSyncStyle.pillHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: selected
               ? MalSyncStyle.primary
@@ -622,7 +624,8 @@ class MalSyncTypeSwitch extends StatelessWidget {
   }
 }
 
-/// Their state dropdown: a pill carrying the state's dot and its name.
+/// Their state dropdown: a pill carrying the state's dot and its name. It has
+/// no fixed height, so a taller name makes it taller rather than leaving it.
 class MalSyncStateDropdown extends StatelessWidget {
   const MalSyncStateDropdown({
     super.key,
@@ -654,8 +657,7 @@ class MalSyncStateDropdown extends StatelessWidget {
           ),
       ],
       child: Container(
-        height: MalSyncStyle.pillHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: MalSyncStyle.control(
           context,
           radius: MalSyncStyle.pillRadius,
