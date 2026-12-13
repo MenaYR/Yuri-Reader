@@ -9,6 +9,9 @@
 #   ./entry.sh build apk --release  signed when the keystore secrets are set
 #   ./entry.sh pub get              flutter pub get
 #   ./entry.sh analyze | test | drive | attach
+#   ./entry.sh --simulate-prebuild dart
+#                                   prepare the composed tree and stop before
+#                                   the compiler runs
 #
 # Every argument is Flutter's own; nothing here invents flags. The tree is
 # prepared first (see .scripts/sync.sh), and only when it actually changed.
@@ -18,8 +21,23 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="$ROOT/.build/app"
 
 usage() {
-  sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
+
+SIMULATE=""
+case "${1:-}" in
+  --simulate-prebuild)
+    case "${2:-dart}" in
+      dart) SIMULATE=1 ;;
+      ts)
+        # The tracker side compiles in place; its merged tree is ts/dist.
+        echo "--simulate-prebuild ts: the tracker compiles in place, its output is ts/dist" >&2
+        exit 1 ;;
+      *)
+        echo "usage: ./entry.sh --simulate-prebuild [dart]" >&2
+        exit 2 ;;
+    esac ;;
+esac
 
 case "${1:-}" in
   ""|help|-h|--help) usage; exit 0 ;;
@@ -80,6 +98,10 @@ if [ -z "${YR_CHECKOUT_LOCKED:-}" ]; then
 fi
 
 "$ROOT/.scripts/sync.sh" "$TARGET"
+if [ -n "$SIMULATE" ]; then
+  echo "dart pre-build files are generated at $OUT"
+  exit 0
+fi
 cd "$OUT"
 if [ "$1" = "build" ]; then
   flutter "$@"
