@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:yuri_reader/modules/malsync/malsync_list_sync_cards.dart';
 import 'package:yuri_reader/modules/malsync/malsync_provider_tile.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
+import 'package:yuri_reader/repositories/db_write_queue.dart';
 import 'package:yuri_reader/repositories/track_repository.dart';
 import 'package:yuri_reader/services/trackers/anilist.dart';
 import 'package:yuri_reader/services/trackers/kitsu.dart';
@@ -75,6 +77,12 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
   /// start it twice.
   final Set<int> _busy = {};
 
+  /// True once the page has handed the program the logins the app already
+  /// holds. A token is offered once per visit to the page, not on every
+  /// refresh: the program's own answer stays the truth, and a token it refuses
+  /// must not be pushed again and again.
+  bool _reconciled = false;
+
   @override
   void initState() {
     super.initState();
@@ -101,6 +109,10 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
         _answer = answer;
         _loading = false;
       });
+      if (!_reconciled) {
+        _reconciled = true;
+        unawaited(_handOverTokens());
+      }
     } catch (error) {
       // Each service's own refusal is in the answer, so a program that cannot
       // answer at all is the only case without lines. The page stays usable:
@@ -181,6 +193,77 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
 
   /// Their item count: what the answer says a run would touch.
   int get _items => (_answer?['items'] as num?)?.toInt() ?? 0;
+
+  /// MAL-Sync spells a signed-in service's own line `Done`, which is the only
+  /// mark the answer carries for it.
+  static bool _signedIn(Object? state) => '${state ?? ''}'.trim() == 'Done';
+
+  /// Brings the program up to date with the logins the app already holds: a
+  /// service this app is signed in to, and the answer leaves unsigned, gets the
+  /// token the app stores for it.
+  ///
+  /// Only the services the answer names are looked at, and a service it reports
+  /// as signed in is left alone. The answer is read again only when a token
+  /// actually went over, because that is what the tiles would then show.
+  Future<void> _handOverTokens() async {
+    final entries = _answer?['providers'];
+    if (entries is! List) return;
+    var handed = false;
+    for (final entry in entries) {
+      if (entry is! Map) continue;
+      if (_signedIn(entry['state'])) continue;
+      final service = _serviceOf('${entry['providerType'] ?? ''}');
+      if (service == null) continue;
+      if (await _handOverToken(service)) handed = true;
+    }
+    if (handed && mounted) await _load();
+  }
+
+  /// Hands [service]'s stored token to the program, and says whether there was
+  /// one to hand over.
+  ///
+  /// The app's own flows do not all do this: MyAnimeList and AniList push their
+  /// token themselves, Kitsu and Simkl only keep it, so a login made here would
+  /// never reach the lists. A service with no token, or a row that carries
+  /// none, is left alone; a program that refuses the token is only logged, and
+  /// its answer still says what the service does.
+  Future<bool> _handOverToken(TrackerProviders service) async {
+    final provider = service.bridgeProvider;
+    if (provider == null) return false;
+    // Read through the app's write queue, so a login saved a moment ago is
+    // already in the row this sees.
+    final preference = await dbWriteQueue.run(
+      () => trackRepository.getPreferenceById(service.syncId),
+    );
+    final oAuth = _oAuthOf(preference?.oAuth);
+    final token = oAuth?['access_token'];
+    if (token is! String || token.isEmpty) return false;
+    final refresh = oAuth?['refresh_token'];
+    try {
+      await YuriSyncService().setAuthToken(
+        provider,
+        token,
+        refreshToken: refresh is String && refresh.isNotEmpty ? refresh : null,
+      );
+      return true;
+    } catch (error) {
+      debugPrint('[MalsyncListSync] $provider token hand-over failed: $error');
+      return false;
+    }
+  }
+
+  /// The OAuth answer an app login stores as text, where its token lives. The
+  /// keys are the service's own, so the token is read under its own name.
+  static Map<String, dynamic>? _oAuthOf(String? oAuth) {
+    if (oAuth == null || oAuth.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(oAuth);
+      return decoded is Map ? decoded.cast<String, dynamic>() : null;
+    } catch (error) {
+      debugPrint('[MalsyncListSync] unreadable stored login: $error');
+      return null;
+    }
+  }
 
   /// Their Sync button: a run of exactly the answer on screen. The program
   /// writes only what it handed out and accepts each answer once, so its two
@@ -278,9 +361,13 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
         ..showSnackBar(SnackBar(content: Text('Could not sign in to $name')));
       return;
     }
-    // A closed browser is not a failure, and the tile now shows whatever the
-    // service makes of the new login.
-    if (signedIn == true) await _load();
+    // A closed browser is not a failure. The program is told the token before
+    // the page reads again, or a Kitsu or Simkl tile would keep its sign-in
+    // line: it shows what that program holds, and those two never tell it.
+    if (signedIn == true) {
+      await _handOverToken(service);
+      await _load();
+    }
   }
 
   /// Signing out forgets one service, so it asks first, in the same dialog the
