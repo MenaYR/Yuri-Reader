@@ -49,10 +49,11 @@ The description goes in the body, after the first line. Read commit history if y
 - `YYYYMMDD` is the **development day**, not the commit day: work developed on
   0513 is `Dev20260513000` even when committed later. Except PrYYYYMMDDnnn, which 
   is date that PR is merged. All PRs should be stashed and merged.
-- `nnn` increments per day, starting at `000`.
+- `nnn` increments per day, starting at `000`. The counter for Dev, Fix, etc., use seperate counters instead of the same counter in a single day. 
 - `chore` covers only small changes: no new function, no bug fix, no doc
   update. A new workflow or script counts as a new function, so it is `Dev`.
 - A commit that mixes a fix and a feature is two commits, not one.
+
 
 ## Changelog
 
