@@ -28,6 +28,7 @@ class MalSyncProvider {
     required this.name,
     this.state = '',
     this.count,
+    this.signingIn = false,
     this.onSignIn,
     this.onSignOut,
   });
@@ -46,6 +47,12 @@ class MalSyncProvider {
   /// Whether MAL-Sync holds a login for this service, which its own page also
   /// spells as `Done`.
   bool get signedIn => state.trim() == 'Done';
+
+  /// Whether this service's sign-in is running right now. The page says so in
+  /// place of the state line, because the flow waits on a browser and a tile
+  /// that looked unchanged would read as a tap that never happened. Nothing to
+  /// tap then: the word is gone, and the page also ignores a second tap.
+  final bool signingIn;
 
   /// How many entries the service's list holds, or null when the program was
   /// not asked or could not answer: their page prints `??` for that, never a
@@ -246,8 +253,11 @@ class MalSyncProviderGrid extends StatelessWidget {
   ///
   /// The anchored word starts the sign-in only when the page handed one over;
   /// without a flow the line stays plain text, so it never promises an action.
+  /// A running sign-in takes the line's place, so the tile answers the tap the
+  /// moment it happens.
   Widget _state(BuildContext context, MalSyncProvider provider) {
     final style = _lineStyle(context);
+    if (provider.signingIn) return Text('Signing in…', style: style);
     final segments = _stateSegments(provider.state);
     if (segments.isEmpty) return const SizedBox.shrink();
     final onSignIn = provider.onSignIn;
@@ -269,16 +279,7 @@ class MalSyncProviderGrid extends StatelessWidget {
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
-                child: GestureDetector(
-                  onTap: onSignIn,
-                  child: Text(
-                    segment.text,
-                    style: style.copyWith(
-                      color: MalSyncStyle.secondaryText(context),
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
+                child: _SignInLink(word: segment.text, onTap: onSignIn),
               ),
         ],
       ),
@@ -343,4 +344,66 @@ class _StateSegment {
 
   final String text;
   final bool link;
+}
+
+/// MAL-Sync's `Here`: the one word of a tile that is a link, so it answers a
+/// press the way a link does - a tint under the finger while it is held, a
+/// click pointer over it on a desktop, and their own link colour kept.
+///
+/// The padding is what a thumb aims at on a phone; it costs the state line a
+/// few pixels of height and nothing else on the tile reacts.
+class _SignInLink extends StatefulWidget {
+  const _SignInLink({required this.word, required this.onTap});
+
+  /// Their anchored word, unchanged: `Here`.
+  final String word;
+
+  /// What their link does: starts that service's sign-in.
+  final VoidCallback onTap;
+
+  @override
+  State<_SignInLink> createState() => _SignInLinkState();
+}
+
+class _SignInLinkState extends State<_SignInLink> {
+  /// True from the press going down to the finger leaving, the way a link
+  /// answers a tap.
+  bool _pressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_pressed == pressed) return;
+    setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = MalSyncStyle.secondaryText(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: _pressed
+                ? color.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(MalSyncStyle.miniRadius),
+          ),
+          child: Text(
+            widget.word,
+            style: TextStyle(
+              color: color,
+              fontSize: MalSyncStyle.smallText,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

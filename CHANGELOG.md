@@ -14,11 +14,19 @@
   entries whose progress, score or status differ between them, and the titles
   another service is missing, and a sync writes only what that page showed
 
+#### Changed
+- The Here word on a List Sync tile answers a tap like the link it is: it tints
+  while it is held, a computer shows a click cursor over it, and it is padded
+  so a thumb finds it, while the rest of the tile stays still
+
 #### Fixed
 - Opening the List Sync page no longer reports a crash for every tracking
   service that is not signed in, or that does not support the chosen type:
   those are the state lines the page already shows, and nothing is logged
   for them
+- A sign-in that never answers no longer leaves its List Sync tile waiting: the
+  tile says it is signing in, gives up after a minute and a half with a message
+  naming the service, and can be tapped again
 
 ### [2026-12-12]
 

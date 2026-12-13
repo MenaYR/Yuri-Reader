@@ -77,6 +77,20 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
   /// start it twice.
   final Set<int> _busy = {};
 
+  /// The services whose sign-in is running, which is what a tile shows as
+  /// `Signing in…` in place of its state line. Only the sign-in goes in here:
+  /// a sign-out changes nothing a tile has to say while it runs.
+  final Set<int> _signingIn = {};
+
+  /// How long a sign-in may stay unanswered before the page stops waiting.
+  ///
+  /// The services that sign in through a browser wait for that window to come
+  /// back to a local port, and the vendored helper allows five minutes for it,
+  /// so a window closed straight after the tap leaves the page waiting with
+  /// nothing to show. The page therefore puts its own shorter limit on the
+  /// same wait, the same for every service it can sign in to.
+  static const _signInLimit = Duration(seconds: 90);
+
   /// True once the page has handed the program the logins the app already
   /// holds. A token is offered once per visit to the page, not on every
   /// refresh: the program's own answer stays the truth, and a token it refuses
@@ -155,6 +169,7 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
       name: '${entry['providerType'] ?? ''}',
       state: '${entry['state'] ?? ''}',
       count: (entry['count'] as num?)?.toInt(),
+      signingIn: service != null && _signingIn.contains(service.syncId),
       // Only the four services this app can sign in to carry a flow, and only
       // the ones with a bridge account can be signed out.
       onSignIn: service == null ? null : () => unawaited(_signIn(service)),
@@ -396,36 +411,72 @@ class _MalSyncListSyncScreenState extends ConsumerState<MalSyncListSyncScreen> {
     };
   }
 
+  /// Runs [service]'s own flow and applies its answer, with the page's own
+  /// limit on the wait: a browser that never comes back stops the wait here
+  /// instead of leaving the tile saying `Signing in…` for five minutes.
   Future<void> _signIn(TrackerProviders service) async {
     if (_busy.contains(service.syncId)) return;
     final name = trackInfos(service.syncId).$2;
-    setState(() => _busy.add(service.syncId));
+    setState(() {
+      _busy.add(service.syncId);
+      _signingIn.add(service.syncId);
+    });
+    final flow = _flowFor(service);
     bool? signedIn;
     try {
-      signedIn = await _flowFor(service);
+      signedIn = await flow.timeout(_signInLimit);
+    } on TimeoutException {
+      // The flow itself is left running: the browser may still come back, and
+      // the login it then makes is applied like any other. The page stops
+      // waiting, says the service did not answer, and draws the line the
+      // program reports again. The helper closes a previous listener before
+      // binding the port, so tapping `Here` again is safe.
+      _signInFailed(name);
+      unawaited(
+        flow.then<void>(
+          (late) => _applySignIn(service, late),
+          onError: (Object error) {
+            debugPrint('[MalsyncListSync] $name late sign-in failed: $error');
+          },
+        ),
+      );
     } catch (error) {
       debugPrint('[MalsyncListSync] $name sign-in failed: $error');
       signedIn = false;
     } finally {
-      if (mounted) setState(() => _busy.remove(service.syncId));
+      if (mounted) {
+        setState(() {
+          _busy.remove(service.syncId);
+          _signingIn.remove(service.syncId);
+        });
+      }
     }
+    if (signedIn == false) _signInFailed(name);
+    if (signedIn == true) await _applySignIn(service, true);
+  }
+
+  /// Applies what a finished flow said.
+  ///
+  /// A closed browser is not a failure, so a null answer leaves the tile on the
+  /// line the program reports. A login is told to the program before the page
+  /// reads again, or a Kitsu or Simkl tile would keep its sign-in line: it
+  /// shows what that program holds, and those two never tell it. Signing in is
+  /// the person choosing this service, so it may move which one the lists are
+  /// read from, as MAL-Sync's own page lets it.
+  Future<void> _applySignIn(TrackerProviders service, bool? signedIn) async {
+    if (!mounted || signedIn != true) return;
+    _signIns++;
+    await _handOverToken(service);
+    if (mounted) await _load();
+  }
+
+  /// The one line a refused or unanswered sign-in gets, named for the service
+  /// so the tile it belongs to is not a guess.
+  void _signInFailed(String name) {
     if (!mounted) return;
-    if (signedIn == false) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Could not sign in to $name')));
-      return;
-    }
-    // A closed browser is not a failure. The program is told the token before
-    // the page reads again, or a Kitsu or Simkl tile would keep its sign-in
-    // line: it shows what that program holds, and those two never tell it.
-    // Signing in is the person choosing this service, so it may move which one
-    // the lists are read from, as MAL-Sync's own page lets it.
-    if (signedIn == true) {
-      _signIns++;
-      await _handOverToken(service);
-      await _load();
-    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Could not sign in to $name')));
   }
 
   /// Signing out forgets one service, so it asks first, in the same dialog the
