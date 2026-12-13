@@ -134,7 +134,6 @@ class NavigationOrderState extends _$NavigationOrderState {
     // tracked, which is what the other tabs feed.
     '/malsync',
     '/more',
-    '/trackerLibrary',
   ];
 
   @override
@@ -145,6 +144,10 @@ class NavigationOrderState extends _$NavigationOrderState {
   }
 
   List<String> _checkMissingItems(List<String> navigationOrder) {
+    // A tab this build no longer has cannot be drawn or opened, and leaving it
+    // in the order would put a hole in the navigation bars: the order is
+    // restored from a saved copy, which may predate the tab's removal.
+    navigationOrder.removeWhere((item) => !items.contains(item));
     // An item added since the order was last saved belongs where the default
     // order puts it, not at the end: appending it would leave it away from the
     // tabs it belongs between. It goes after the last item before it that is
@@ -174,7 +177,7 @@ class NavigationOrderState extends _$NavigationOrderState {
 class HideItemsState extends _$HideItemsState {
   @override
   List<String> build() {
-    return settingsRepository.current.hideItems ?? ['/trackerLibrary'];
+    return settingsRepository.current.hideItems ?? [];
   }
 
   void set(List<String> values) {

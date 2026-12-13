@@ -7,8 +7,6 @@ import 'package:yuri_reader/models/manga.dart';
 import 'package:yuri_reader/models/settings.dart';
 import 'package:yuri_reader/models/source.dart';
 import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/models/track_preference.dart';
-import 'package:yuri_reader/models/track_search.dart';
 import 'package:yuri_reader/services/discovery/media_lookup_context.dart';
 import 'package:yuri_reader/modules/anime/anime_player_view.dart';
 import 'package:yuri_reader/modules/browse/discover/discover_screen.dart';
@@ -35,15 +33,12 @@ import 'package:yuri_reader/modules/more/settings/player/player_overview_screen.
 import 'package:yuri_reader/modules/more/settings/reader/providers/reader_state_provider.dart';
 import 'package:yuri_reader/modules/more/statistics/statistics_screen.dart';
 import 'package:yuri_reader/modules/novel/novel_reader_view.dart';
-import 'package:yuri_reader/modules/tracker_library/tracker_library_screen.dart';
 import 'package:yuri_reader/modules/updates/updates_screen.dart';
 import 'package:yuri_reader/modules/more/categories/categories_screen.dart';
 import 'package:yuri_reader/modules/more/settings/downloads/downloads_screen.dart';
 import 'package:yuri_reader/modules/more/settings/player/player_screen.dart';
 import 'package:yuri_reader/modules/more/settings/sync/sync.dart';
 import 'package:yuri_reader/modules/more/settings/track/track.dart';
-import 'package:yuri_reader/modules/more/settings/track/manage_trackers/manage_trackers.dart';
-import 'package:yuri_reader/modules/more/settings/track/manage_trackers/tracking_detail.dart';
 import 'package:yuri_reader/modules/webview/webview.dart';
 import 'package:yuri_reader/modules/browse/browse_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_screen.dart';
@@ -172,12 +167,6 @@ class RouterNotifier extends ChangeNotifier {
                 LibraryScreen(itemType: ItemType.novel, presetInput: id),
           ),
         ),
-        _branch(
-          _genericRoute<String?>(
-            name: "trackerLibrary",
-            builder: (id) => TrackerLibraryScreen(presetInput: id),
-          ),
-        ),
         _branch(_genericRoute(name: "history", child: const HistoryScreen())),
         _branch(_genericRoute(name: "updates", child: const UpdatesScreen())),
         _branch(_genericRoute(name: "browse", child: const BrowseScreen())),
@@ -265,11 +254,6 @@ class RouterNotifier extends ChangeNotifier {
     _genericRoute(name: "downloads", child: const DownloadsScreen()),
     _genericRoute(name: "dataAndStorage", child: const DataAndStorage()),
     _genericRoute(name: "security", child: const SecurityScreen()),
-    _genericRoute(name: "manageTrackers", child: const ManageTrackersScreen()),
-    _genericRoute<TrackPreference>(
-      name: "trackingDetail",
-      builder: (trackerPref) => TrackingDetail(trackerPref: trackerPref),
-    ),
     _genericRoute(name: "playerOverview", child: const PlayerOverviewScreen()),
     _genericRoute(name: "playerMode", child: const PlayerScreen()),
     _genericRoute(
@@ -328,10 +312,6 @@ class RouterNotifier extends ChangeNotifier {
         }
         return MassMigrationSourceSelectionScreen(itemType: data as ItemType);
       },
-    ),
-    _genericRoute<(Manga, TrackSearch)>(
-      name: "migrate/tracker",
-      builder: (data) => MigrationScreen(manga: data.$1, trackSearch: data.$2),
     ),
     _genericRoute<(String, ItemType)>(
       name: "related",

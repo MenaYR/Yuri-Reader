@@ -145,6 +145,26 @@ if [ "$OVERLAY_ONLY" = 1 ] && [ -f "$ROOT/.build/.overlay-files" ]; then
   done < "$ROOT/.build/.overlay-files"
 fi
 rsync -a --exclude vendor "$ROOT/dart/." "$OUT/"
+
+# --- removed upstream files ------------------------------------------------
+# Files the fork deleted. Upstream still ships most of them, and the copy at the
+# top of this script would put them back, so a tree built from scratch kept a
+# screen nothing opens. Each path goes here, and so does the part file generated
+# for it, which belongs to a library that is no longer in the tree; a leftover
+# part is a compile error rather than dead code.
+for rel in \
+  lib/models/tracker_library_cache.dart \
+  lib/modules/tracker_library/tracker_item_card.dart \
+  lib/modules/tracker_library/tracker_library_card.dart \
+  lib/modules/tracker_library/tracker_library_screen.dart \
+  lib/modules/tracker_library/tracker_library_section.dart \
+  lib/modules/tracker_library/tracker_section_screen.dart \
+  lib/repositories/tracker_library_cache_repository.dart \
+  test/repositories/tracker_library_cache_repository_test.dart \
+  ; do
+  rm -f "$OUT/$rel" "$OUT/${rel%.dart}.g.dart"
+done
+
 (cd "$ROOT/dart" && find . -type f ! -path './vendor/*' -print) \
   > "$ROOT/.build/.overlay-files"
 

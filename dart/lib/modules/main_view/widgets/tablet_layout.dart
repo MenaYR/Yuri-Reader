@@ -264,7 +264,6 @@ class _TabletLayoutState extends State<MainTabletLayout> {
       // and the reader had no way back out.
       '/malsync',
       '/more',
-      '/trackerLibrary',
     };
 
     return (location == null || validLocations.contains(location)) ? 100 : 0;

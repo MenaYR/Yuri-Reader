@@ -715,18 +715,6 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         ),
       );
     }
-    if (dest.contains("/trackerLibrary")) {
-      destinations[dest.indexOf("/trackerLibrary")] = NavigationRailDestination(
-        // Even breathing room between tabs on TV; null off-TV.
-        padding: isTv ? const EdgeInsets.symmetric(vertical: 6) : null,
-        selectedIcon: const Icon(Icons.account_tree_rounded),
-        icon: const Icon(Icons.account_tree_outlined),
-        label: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(l10n.tracking),
-        ),
-      );
-    }
 
     final result = destinations.nonNulls.toList();
     _desktopDestinationsCache[cacheKey] = result;
@@ -833,13 +821,6 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         selectedIcon: const Icon(Icons.more_horiz_rounded),
         icon: const Icon(Icons.more_horiz_outlined),
         label: l10n.more,
-      );
-    }
-    if (dest.contains("/trackerLibrary")) {
-      destinations[dest.indexOf("/trackerLibrary")] = NavigationDestination(
-        selectedIcon: const Icon(Icons.account_tree_rounded),
-        icon: const Icon(Icons.account_tree_outlined),
-        label: l10n.tracking,
       );
     }
 

@@ -20,7 +20,6 @@ import 'package:yuri_reader/models/source.dart';
 import 'package:yuri_reader/models/sync_preference.dart';
 import 'package:yuri_reader/models/track.dart';
 import 'package:yuri_reader/models/track_preference.dart';
-import 'package:yuri_reader/models/tracker_library_cache.dart';
 import 'package:yuri_reader/utils/extensions/string_extensions.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -197,7 +196,6 @@ class StorageProvider {
     SourcePreferenceSchema,
     SourcePreferenceStringValueSchema,
     BackupPasswordFallbackSchema,
-    TrackerLibraryCacheSchema,
   ];
 
   static final StorageProvider _instance = StorageProvider._internal();

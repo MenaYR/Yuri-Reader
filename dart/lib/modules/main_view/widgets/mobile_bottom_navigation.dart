@@ -97,7 +97,6 @@ class MainMobileBottomNavigation extends StatelessWidget {
       // vanished on that screen and leaving it needed the system back button.
       '/malsync',
       '/more',
-      '/trackerLibrary',
     };
 
     return (location == null || validLocations.contains(location)) ? null : 0;
