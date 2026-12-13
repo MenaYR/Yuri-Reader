@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### [2026-12-13]
+
+#### Added
+- The List Sync page shows each tracking service's state and list size, the
+  entries whose progress, score or status differ between them, and the titles
+  another service is missing, and a sync writes only what that page showed
+
 ### [2026-12-12]
 
 #### Changed

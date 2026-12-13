@@ -12,6 +12,7 @@ import {
   handleEntryList,
 } from './routes/entry';
 import { handleEntryMeta } from './routes/meta';
+import { handleListSyncState, handleListSyncRun } from './routes/listsync';
 import { handleTrackAuto } from './routes/track';
 
 export interface JsonRpcRequest {
@@ -97,6 +98,13 @@ export async function handleMessage(request: JsonRpcRequest): Promise<JsonRpcRes
 
       case 'track.auto':
         result = await handleTrackAuto(params || {});
+        break;
+
+      case 'listsync.state':
+        result = await handleListSyncState(params || {});
+        break;
+      case 'listsync.run':
+        result = await handleListSyncRun(params || {});
         break;
 
       case 'settings.set':
