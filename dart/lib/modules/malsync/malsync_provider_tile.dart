@@ -57,7 +57,7 @@ class MalSyncProvider {
 /// light rounded cards, each with the service's name, its state and its list
 /// size, and above each card the badges their `provider-item-header` carries -
 /// the red `Main` over the service the tracker program is set to, or the
-/// `Done` of a signed-in one with the `X` that signs it out.
+/// `Mirror` of a signed-in one with the `X` that signs it out.
 ///
 /// `Main` only marks that service. The program is told which one it is
 /// through its own `syncMode` setting, which the MAL-Sync settings screen
@@ -151,7 +151,7 @@ class MalSyncProviderGrid extends StatelessWidget {
   }
 
   /// What sits above the card, as their `provider-item-header` does: the red
-  /// `Main` for the main list, or the `Done` of a signed-in mirrored service
+  /// `Main` for the main list, or the `Mirror` of a signed-in mirrored service
   /// with the `X` that signs it out beside it.
   Widget? _header(
     BuildContext context,
@@ -164,7 +164,7 @@ class MalSyncProviderGrid extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _badge('Done', MalSyncStyle.primary),
+        _badge('Mirror', MalSyncStyle.primary),
         if (onSignOut != null) ...[
           const SizedBox(width: 5),
           _signOut(context, onSignOut),
