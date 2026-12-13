@@ -158,13 +158,29 @@ for rel in \
   lib/modules/manga/detail/widgets/tracker_search_widget.dart \
   lib/modules/manga/detail/widgets/tracker_widget.dart \
   lib/modules/manga/detail/widgets/tracking_menu.dart \
+  lib/modules/more/settings/track/manage_trackers/manage_trackers.dart \
+  lib/modules/more/settings/track/manage_trackers/tracking_detail.dart \
   lib/modules/tracker_library/tracker_item_card.dart \
   lib/modules/tracker_library/tracker_library_card.dart \
   lib/modules/tracker_library/tracker_library_screen.dart \
   lib/modules/tracker_library/tracker_library_section.dart \
   lib/modules/tracker_library/tracker_section_screen.dart \
+  lib/modules/widgets/tracker_account_avatar.dart \
   lib/repositories/tracker_library_cache_repository.dart \
+  lib/services/trackers/anilist.dart \
+  lib/services/trackers/base_tracker.dart \
+  lib/services/trackers/expiring_oauth_tracker.dart \
+  lib/services/trackers/kitsu.dart \
+  lib/services/trackers/local_tracker.dart \
+  lib/services/trackers/malsync.dart \
+  lib/services/trackers/myanimelist.dart \
+  lib/services/trackers/simkl.dart \
+  lib/services/trackers/tracker_account.dart \
+  lib/services/trackers/trakt_tv.dart \
   test/repositories/tracker_library_cache_repository_test.dart \
+  test/services/simkl_endpoints_test.dart \
+  test/services/tracker_account_test.dart \
+  test/services/trackers/local_tracker_test.dart \
   ; do
   rm -f "$OUT/$rel" "$OUT/${rel%.dart}.g.dart"
 done

@@ -15,6 +15,16 @@
   another service is missing, and a sync writes only what that page showed
 
 #### Changed
+- The Tracking tab and the tracker library screen are gone: the MAL-Sync tab is
+  where a tracked title is listed, so the app no longer keeps a second list of
+  its own
+- A title's Tracking button opens MAL-Sync's own panel, on the title page and on
+  a television, and the sheet that listed the app's own trackers is gone
+- Settings > Tracking holds the progress switch, the MAL-Sync row and the List
+  Sync sign-in only: the on-device tracker switch is gone, along with the screens
+  behind it
+- Finishing a chapter sends its progress through MAL-Sync only, and the cache the
+  tracker library kept is no longer stored
 - The List Sync page signs in through the tracker program: its Here opens the
   browser, the program keeps the sign-in and names the account, and its cross
   signs that service out of the program and nothing else. The page no longer

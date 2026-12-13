@@ -10,7 +10,6 @@ import 'package:yuri_reader/modules/more/settings/track/providers/track_provider
 import 'package:yuri_reader/modules/more/settings/track/widgets/track_listile.dart';
 import 'package:yuri_reader/modules/more/widgets/list_tile_widget.dart';
 import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/services/trackers/local_tracker.dart';
 import 'package:yuri_reader/utils/extensions/build_context_extensions.dart';
 
 class TrackScreen extends ConsumerWidget {
@@ -108,26 +107,6 @@ class TrackScreen extends ConsumerWidget {
                       builder: (_) => const MalSyncListSyncScreen(),
                     ),
                   ),
-                ),
-                SwitchListTile(
-                  value: entries.any(
-                    (e) => e.syncId == TrackerProviders.local.syncId,
-                  ),
-                  title: Text(l10n.local_tracking),
-                  subtitle: Text(
-                    l10n.local_tracking_desc,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  onChanged: (on) {
-                    final local = ref.read(
-                      localTrackerProvider(
-                        syncId: TrackerProviders.local.syncId,
-                        itemType: null,
-                        widgetRef: ref,
-                      ).notifier,
-                    );
-                    on ? local.enable() : local.disable();
-                  },
                 ),
                 ListTile(
                   title: Padding(
