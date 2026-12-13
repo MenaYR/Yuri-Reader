@@ -2,6 +2,7 @@ package com.mena.yurireader
 
 import androidx.annotation.NonNull
 import libmtorrentserver.Libmtorrentserver
+import com.mena.yurireader.node.NodeRuntime
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
@@ -14,6 +15,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.net.Uri
+import android.view.WindowManager
 import java.io.File
 
 class MainActivity: FlutterFragmentActivity() {
@@ -44,6 +46,28 @@ class MainActivity: FlutterFragmentActivity() {
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            "com.mena.yurireader.libnode",
+            StandardMethodCodec.INSTANCE,
+            flutterEngine.dartExecutor.binaryMessenger.makeBackgroundTaskQueue()
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    val script = call.argument<String>("script")
+                    val dataDir = call.argument<String>("dataDir")
+                    if (script == null || dataDir == null) {
+                        result.error("BAD_ARGUMENTS", "start needs script and dataDir", null)
+                    } else {
+                        NodeRuntime.start(script, dataDir, result)
+                    }
+                }
+                else -> {
+                    result.notImplemented()
+                }
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             "com.mena.yurireader.apk_install",
             StandardMethodCodec.INSTANCE,
             flutterEngine.dartExecutor.binaryMessenger.makeBackgroundTaskQueue()
@@ -57,6 +81,28 @@ class MainActivity: FlutterFragmentActivity() {
                 else -> {
                     result.notImplemented()
                 }
+            }
+        }
+
+        // Secure screen: the window is left out of screenshots, recordings
+        // and the recent apps preview.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.mena.yurireader.secure_screen"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "set" -> {
+                    val secure = call.arguments as? Boolean ?: false
+                    runOnUiThread {
+                        if (secure) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                    }
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
 
