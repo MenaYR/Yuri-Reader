@@ -28,7 +28,7 @@ import * as track from '../src/routes/track';
 import { getList } from '../vendor/malsync/src/_provider/listFactory';
 import { getOverview } from '../vendor/malsync/src/_provider/metaDataFactory';
 import { search as malsyncSearch } from '../vendor/malsync/src/_provider/searchFactory';
-import { getSingle } from '../vendor/malsync/src/_provider/singleFactory';
+import { getSingle, singleClasses } from '../vendor/malsync/src/_provider/singleFactory';
 import * as definitions from '../vendor/malsync/src/_provider/definitions';
 import * as helper from '../vendor/malsync/src/_provider/helper';
 
@@ -110,6 +110,79 @@ test('signing out of a named service leaves the service the app is set to alone'
   const empty = await auth.handleAuthLogout({ provider: 'simkl' });
   assert.equal(empty.status, 'ok');
   assert.equal(settings.handleSettingsGet({ key: 'malToken' }).value, 'signed-in');
+});
+
+test('a write that names a service leaves the service the lists read alone', async (t) => {
+  // Naming a service is the app's way of writing to an account it is not set
+  // to. It used to store that name as the one the lists are read from, so
+  // reading a chapter moved the whole list - and the red `Main` badge - onto
+  // that account. The name now picks the service for this one call.
+  const before = settings.handleSettingsGet({ key: 'syncMode' }).value;
+  const realMal = singleClasses.MAL;
+  t.after(() => {
+    singleClasses.MAL = realMal;
+    settings.handleSettingsSet({ key: 'syncMode', value: before });
+  });
+  settings.handleSettingsSet({ key: 'syncMode', value: 'ANILIST' });
+
+  const calls: string[] = [];
+  class NamedMal {
+    shortName = 'MyAnimeList';
+    url: string;
+    constructor(url: string) {
+      this.url = url;
+    }
+    update = async () => {
+      calls.push('update');
+    };
+    sync = async () => {
+      calls.push('sync');
+    };
+    setEpisode = (episode: number) => {
+      calls.push(`episode:${episode}`);
+    };
+    setVolume = () => {};
+    setStatus = () => {};
+    setScore = () => {};
+    setStartDate = () => {};
+    setFinishDate = () => {};
+    _setTags = () => {};
+    getPageId = () => this.url;
+    getCacheKey = () => this.url;
+    getUrl = () => this.url;
+    getDisplayUrl = () => this.url;
+    getTitle = () => 'A Title';
+    getImage = () => '';
+    getType = () => 'manga';
+    getStatus = () => definitions.status.Watching;
+    getScore = () => 0;
+    getAbsoluteScore = () => 0;
+    getEpisode = () => 1;
+    getVolume = () => 0;
+    getTotalEpisodes = () => 10;
+    getTotalVolumes = () => 0;
+    getStartDate = () => '';
+    getFinishDate = () => '';
+    getRewatchCount = () => 0;
+    _getTags = () => '';
+    isOnList = () => true;
+    isAuthenticated = () => true;
+  }
+  singleClasses.MAL = NamedMal as unknown as typeof singleClasses.MAL;
+
+  const answer = await entry.handleEntryUpdate({
+    provider: 'MAL',
+    url: 'https://myanimelist.net/manga/1',
+    type: 'manga',
+    progress: 4,
+  });
+
+  // The account the list screens read from is untouched...
+  assert.equal(settings.handleSettingsGet({ key: 'syncMode' }).value, 'ANILIST');
+  // ...and the write still went to the service the call named.
+  assert.equal(answer.shortName, 'MyAnimeList');
+  assert.equal(answer.url, 'https://myanimelist.net/manga/1');
+  assert.deepEqual(calls, ['update', 'episode:4', 'sync']);
 });
 
 test('a write below the known progress is refused, and the service is not updated', async () => {

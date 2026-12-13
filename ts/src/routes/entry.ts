@@ -1,20 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0
 
-import { getSingle } from '../../vendor/malsync/src/_provider/singleFactory';
+import {
+  getSingle,
+  singleClasses,
+} from '../../vendor/malsync/src/_provider/singleFactory';
 import { getList } from '../../vendor/malsync/src/_provider/listFactory';
 import { search } from '../../vendor/malsync/src/_provider/searchFactory';
 import type { listElement } from '../../vendor/malsync/src/_provider/listAbstract';
+import type { SingleAbstract } from '../../vendor/malsync/src/_provider/singleAbstract';
+import type { SyncTypes } from '../../vendor/malsync/src/_provider/helper';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 import * as helper from '../../vendor/malsync/src/_provider/helper';
-import { api } from '../shim/api';
 
-/// A service is only ever switched when the caller names one. These calls used
-/// to fall back to MyAnimeList when nothing was named, and then wrote that
-/// fallback over the configured service - so saving progress, or opening an
-/// entry, could quietly move a user off the account they had chosen.
+/// A call may name the service it is meant for. These calls used to fall back to
+/// MyAnimeList when nothing was named, and then wrote that fallback over the
+/// configured service - so saving progress, or opening an entry, could quietly
+/// move a user off the account they had chosen.
 function namedProvider(params: Record<string, unknown>): string | null {
   const provider = params.provider;
   return typeof provider === 'string' && provider ? provider : null;
+}
+
+/// The service a caller names, as the mode the engine knows it by. A name is
+/// how one call picks its service; it is never stored.
+function namedMode(params: Record<string, unknown>): SyncTypes | null {
+  const provider = namedProvider(params);
+  if (!provider) return null;
+  const mode = provider.toUpperCase() as SyncTypes;
+  return singleClasses[mode] ? mode : null;
 }
 
 /// The service a call ends up using, for the reply and for building a URL when
@@ -48,21 +61,21 @@ function listEntryToJson(entry: listElement): Record<string, unknown> {
   };
 }
 
-/// The tracked list for one provider, the same list the MAL-Sync app itself
-/// shows: malsync's own list classes do the fetching. [status] is malsync's
+/// The tracked list of the service the app is set to, the same list the
+/// MAL-Sync app itself shows: malsync's own list classes do the fetching.
+/// [status] is malsync's
 /// numbering (1 watching, 2 completed, 3 on hold, 4 dropped, 6 plan to watch,
 /// 7 everything).
 ///
-/// Reading the list is not a reason to change the sync mode: malsync's list
-/// classes pick the configured one themselves. [provider] is only honoured
-/// when it is actually given.
+/// The list is the one the app is set to. Reading it is not a reason to change
+/// that setting: malsync's list classes pick it themselves, and only signing in
+/// (or the settings row) says which account is the main one.
 export async function handleEntryList(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   const provider = namedProvider(params);
   const type = (params.type as 'anime' | 'manga') || 'anime';
   const status =
     typeof params.status === 'number' ? (params.status as number) : definitions.status.All;
 
-  await applyNamedProvider(params);
   const list = await getList(status, type);
   const entries = await list.getCompleteList();
 
@@ -87,18 +100,12 @@ function buildUrl(provider: string, type: 'anime' | 'manga', mediaId: string | n
   }
 }
 
-/// Switches the service only when the caller named one.
-async function applyNamedProvider(params: Record<string, unknown>): Promise<void> {
-  const provider = namedProvider(params);
-  if (provider) await setSyncMode(provider);
-}
-
-async function setSyncMode(provider: string) {
-  const mode = provider.toUpperCase();
-  const validModes = ['MAL', 'ANILIST', 'KITSU', 'SIMKL', 'SHIKI', 'MANGABAKA'];
-  if (validModes.includes(mode)) {
-    await api.settings.set('syncMode', mode);
-  }
+/// The entry [url] belongs to, in the service this call names. Naming a service
+/// used to be stored as the one the lists are read from first, which moved the
+/// list every other screen shows; it now picks that service for this call only.
+function entrySingle(params: Record<string, unknown>, url: string): SingleAbstract {
+  const mode = namedMode(params);
+  return mode ? new singleClasses[mode](url) : getSingle(url);
 }
 
 function singleToJson(single: any): Record<string, unknown> {
@@ -132,7 +139,8 @@ function singleToJson(single: any): Record<string, unknown> {
 /// The app asks this when it opens a title's page, so it can show that title's
 /// controls. It searches and reads, and never adds a status, progress or entry:
 /// a page that is merely opened must not change the list. [provider] is not
-/// applied here for the same reason - only signing in switches the service.
+/// stored here for the same reason - only signing in changes which service is
+/// the main one.
 export async function handleEntryFind(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   const provider = namedProvider(params);
   const type = (params.type as 'anime' | 'manga') || 'anime';
@@ -142,7 +150,7 @@ export async function handleEntryFind(params: Record<string, unknown>): Promise<
   const chosen = (params.url as string) || '';
 
   if (chosen) {
-    const single = getSingle(chosen);
+    const single = entrySingle(params, chosen);
     await single.update();
     return {
       provider,
@@ -160,7 +168,7 @@ export async function handleEntryFind(params: Record<string, unknown>): Promise<
   const results = await search(title, type, {}, false, provider ?? '');
   if (!results.length) return { provider, type, found: false, entry: null };
 
-  const single = getSingle(results[0].url);
+  const single = entrySingle(params, results[0].url);
   await single.update();
 
   return {
@@ -180,8 +188,7 @@ export async function handleEntryGet(params: Record<string, unknown>): Promise<R
   const mediaId = params.mediaId as string | number;
   const url = (params.url as string) || buildUrl(provider, type, mediaId);
 
-  await applyNamedProvider(params);
-  const single = getSingle(url);
+  const single = entrySingle(params, url);
   await single.update();
   return singleToJson(single);
 }
@@ -192,8 +199,7 @@ export async function handleEntryUpdate(params: Record<string, unknown>): Promis
   const mediaId = params.mediaId as string | number;
   const url = (params.url as string) || buildUrl(provider, type, mediaId);
 
-  await applyNamedProvider(params);
-  const single = getSingle(url);
+  const single = entrySingle(params, url);
   await single.update();
 
   const progress = params.progress as number | undefined;
@@ -222,8 +228,7 @@ export async function handleEntryAdd(params: Record<string, unknown>): Promise<R
   const mediaId = params.mediaId as string | number;
   const url = (params.url as string) || buildUrl(provider, type, mediaId);
 
-  await applyNamedProvider(params);
-  const single = getSingle(url);
+  const single = entrySingle(params, url);
   await single.update();
 
   if (!single.isOnList()) {
@@ -244,8 +249,7 @@ export async function handleEntryDelete(params: Record<string, unknown>): Promis
   const mediaId = params.mediaId as string | number;
   const url = (params.url as string) || buildUrl(provider, type, mediaId);
 
-  await applyNamedProvider(params);
-  const single = getSingle(url);
+  const single = entrySingle(params, url);
   await single.update();
   await single.delete();
 

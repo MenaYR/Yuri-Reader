@@ -31,6 +31,9 @@
   so a thumb finds it, while the rest of the tile stays still
 
 #### Fixed
+- Saving progress or opening an entry no longer moves the service the lists are
+  read from, or the red Main badge on the List Sync page: a call that names a
+  service writes to that service and leaves the setting alone
 - A MyAnimeList account signed in to the tracker program shows its own picture
   in the MAL-Sync Settings account block, instead of the service's first letter
 - Opening the List Sync page no longer reports a crash for every tracking
