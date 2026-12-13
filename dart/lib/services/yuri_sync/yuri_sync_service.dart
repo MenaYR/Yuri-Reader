@@ -323,6 +323,43 @@ class YuriSyncService {
     return (result['results'] as List).cast<Map<String, dynamic>>();
   }
 
+  /// What the list sync page shows before it syncs anything, for [type]
+  /// (`'anime'` or `'manga'`): one line per service, the entries a run would
+  /// change and the titles a service is missing.
+  ///
+  /// `items` is what a run would write. `providers` carries each service's own
+  /// text, its list size and whether it is the main list. The answer is what a
+  /// run takes, and the service accepts each answer once, so the caller asks
+  /// again after a run.
+  Future<Map<String, dynamic>> listSyncState({required String type}) async {
+    final response = await _call('listsync.state', {'type': type});
+    if (response['error'] != null) {
+      throw Exception('listsync.state failed: ${response['error']['message']}');
+    }
+    return response['result'] as Map<String, dynamic>;
+  }
+
+  /// Writes [list] and [missing] as [listSyncState] handed them out, and
+  /// returns how many entries were written. The service compares the payload
+  /// with its own last answer and refuses anything else, so the two lists must
+  /// be passed through untouched.
+  Future<int> listSyncRun({
+    required List<dynamic> list,
+    required List<dynamic> missing,
+    required String type,
+  }) async {
+    final response = await _call('listsync.run', {
+      'list': list,
+      'missing': missing,
+      'type': type,
+    });
+    if (response['error'] != null) {
+      throw Exception('listsync.run failed: ${response['error']['message']}');
+    }
+    final result = response['result'] as Map<String, dynamic>;
+    return (result['written'] as num?)?.toInt() ?? 0;
+  }
+
   /// The settings the bridge holds. Credentials are left out.
   Future<Map<String, dynamic>> settingsList() async {
     final response = await _call('settings.list', {});

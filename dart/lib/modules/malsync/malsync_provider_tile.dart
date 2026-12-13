@@ -17,16 +17,16 @@ const malsyncListServices = <String>[
   'ANIMEOSHI',
 ];
 
-/// One service as the page found it: the name their page writes, whether this
-/// app is signed in to it, and how many entries its list holds.
+/// One service as the page found it: the name their page writes, their own
+/// line about the account, and how many entries its list holds.
 ///
-/// Nothing here is looked up by the widget. The page reads the sign-in from
-/// the app's stored logins and the count from the tracker program, because
-/// both belong to the page that also owns the sign-in it starts.
+/// Nothing here is looked up by the widget. The page takes all of it from the
+/// tracker program's answer, so a tile never calls a service, and the only
+/// things it does are the two the page hands it.
 class MalSyncProvider {
   const MalSyncProvider({
     required this.name,
-    this.signedIn = false,
+    this.state = '',
     this.count,
     this.onSignIn,
     this.onSignOut,
@@ -35,8 +35,17 @@ class MalSyncProvider {
   /// The service, in their letter case: `MAL`, `ANILIST`, and so on.
   final String name;
 
-  /// Whether the app holds a login for this service, which is their `Done`.
-  final bool signedIn;
+  /// MAL-Sync's own state line for the service, HTML and all, exactly as its
+  /// page prints it: `Done`, `Please Authenticate <a href="...">Here</a>`,
+  /// `MangaBaka only supports manga`, or nothing at all.
+  ///
+  /// It is their text, not a translation of it and not a flag, so a service
+  /// that answers something else still reads as itself.
+  final String state;
+
+  /// Whether MAL-Sync holds a login for this service, which its own page also
+  /// spells as `Done`.
+  bool get signedIn => state.trim() == 'Done';
 
   /// How many entries the service's list holds, or null when the program was
   /// not asked or could not answer: their page prints `??` for that, never a
@@ -219,37 +228,107 @@ class MalSyncProviderGrid extends StatelessWidget {
     );
   }
 
-  /// Their `provider.providerSettings.text`: `Done` once signed in, and their
-  /// sign-in sentence while not, whose `Here` is the action.
+  /// Their `provider.providerSettings.text`, as their page prints it: their
+  /// sentence with its link, tags stripped but the anchored word kept, and
+  /// nothing at all when they said nothing.
+  ///
+  /// The anchored word starts the sign-in only when the page handed one over;
+  /// without a flow the line stays plain text, so it never promises an action.
   Widget _state(BuildContext context, MalSyncProvider provider) {
     final style = _lineStyle(context);
-    if (provider.signedIn) return Text('Done', style: style);
+    final segments = _stateSegments(provider.state);
+    if (segments.isEmpty) return const SizedBox.shrink();
     final onSignIn = provider.onSignIn;
-    if (onSignIn == null) {
-      return Text('Please Authenticate Here', style: style);
-    }
-    return Wrap(
-      spacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text('Please Authenticate', style: style),
-        GestureDetector(
-          onTap: onSignIn,
-          child: Text(
-            'Here',
-            style: style.copyWith(
-              color: MalSyncStyle.secondary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-      ],
+    return Text.rich(
+      TextSpan(
+        style: style,
+        children: [
+          for (final segment in segments)
+            if (!segment.link || onSignIn == null)
+              TextSpan(
+                text: segment.text,
+                style: segment.link
+                    ? style.copyWith(
+                        color: MalSyncStyle.secondaryText(context),
+                      )
+                    : null,
+              )
+            else
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: GestureDetector(
+                  onTap: onSignIn,
+                  child: Text(
+                    segment.text,
+                    style: style.copyWith(
+                      color: MalSyncStyle.secondaryText(context),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
     );
   }
+
+  /// One anchored word and the words around it.
+  static final _anchor = RegExp(
+    r'<a\b[^>]*>(.*?)</a>',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  /// Every tag, including the ones their sentence leaves around its text.
+  static final _tag = RegExp(r'<[^>]*>');
+
+  /// Their sentence cut into text and link runs, the tags taken out and the
+  /// escaped characters put back. Whitespace is kept inside a run, because it
+  /// is what separates their words.
+  static List<_StateSegment> _stateSegments(String state) {
+    final text = state.trim();
+    if (text.isEmpty) return const [];
+    final segments = <_StateSegment>[];
+    var cursor = 0;
+    for (final match in _anchor.allMatches(text)) {
+      if (match.start > cursor) {
+        final plain = _plain(text.substring(cursor, match.start));
+        if (plain.isNotEmpty) segments.add(_StateSegment(plain, false));
+      }
+      final link = _plain(match.group(1) ?? '');
+      if (link.isNotEmpty) segments.add(_StateSegment(link, true));
+      cursor = match.end;
+    }
+    if (cursor < text.length) {
+      final plain = _plain(text.substring(cursor));
+      if (plain.isNotEmpty) segments.add(_StateSegment(plain, false));
+    }
+    return segments;
+  }
+
+  /// Their sentence without its tags, with the few escapes it can carry.
+  static String _plain(String text) => text
+      .replaceAll(_tag, '')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&amp;', '&');
 
   /// The two lines under the name, at their small text size.
   TextStyle _lineStyle(BuildContext context) => TextStyle(
     color: MalSyncStyle.lightText(context),
     fontSize: MalSyncStyle.smallText,
   );
+}
+
+/// One run of a service's state line: its words, and whether they were the
+/// link in MAL-Sync's sentence.
+class _StateSegment {
+  const _StateSegment(this.text, this.link);
+
+  final String text;
+  final bool link;
 }
