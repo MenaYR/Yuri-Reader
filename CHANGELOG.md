@@ -4,6 +4,11 @@
 
 ### [2026-12-13]
 
+#### Fixed
+- An episode's opening and ending skip works again: the id the skip service
+  asks about now comes from the entry the title is matched to in MAL-Sync, so
+  the skip no longer depends on the rows the app's own trackers used to write
+
 #### Added
 - The List Sync page looks like MAL-Sync's own: the anime/manga switch and the
   service tiles in one card, a red Main badge on the service the lists are read

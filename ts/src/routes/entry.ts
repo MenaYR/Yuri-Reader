@@ -109,8 +109,14 @@ function entrySingle(params: Record<string, unknown>, url: string): SingleAbstra
 }
 
 function singleToJson(single: any): Record<string, unknown> {
+  // `id` is the id of whichever service the entry is on. A caller that needs
+  // a MyAnimeList id, or an AniList one, gets the ids the engine resolved on
+  // its own, because a title matched on another service still names them.
+  const ids = single.ids ?? {};
   return {
     id: single.getPageId(),
+    malId: Number.isFinite(ids.mal) ? ids.mal : null,
+    aniId: Number.isFinite(ids.ani) ? ids.ani : null,
     cacheKey: single.getCacheKey(),
     url: single.getUrl(),
     displayUrl: single.getDisplayUrl(),

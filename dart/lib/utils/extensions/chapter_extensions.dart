@@ -126,7 +126,7 @@ extension ChapterExtension on Chapter {
     if (settings['readerTracking'] == false) return;
     if (settings['autoTrackingMode$type'] == 'manual') return;
 
-    final matchUrl = _matchUrlFor(manga);
+    final matchUrl = matchUrlFor(manga);
     int? status;
     String? entryUrl;
     try {
@@ -172,7 +172,10 @@ extension ChapterExtension on Chapter {
   /// The match the user picked by hand, stored on the MAL-Sync track row: a
   /// fresh title search can land on a different entry, and then the user's own
   /// entry never moves.
-  String? _matchUrlFor(Manga manga) {
+  ///
+  /// It is public because a read that needs the entry (the skip service asking
+  /// for the title's id) has to land on that same entry, not on a fresh find.
+  String? matchUrlFor(Manga manga) {
     final match = isar.tracks
         .filter()
         .mangaIdEqualTo(manga.id!)
@@ -246,7 +249,7 @@ extension ChapterExtension on Chapter {
     // The match the user picked by hand is stored on the MAL-Sync track row.
     // The bridge has to write to that entry: a fresh title search can land on
     // a different entry, and then the user's own entry never moves.
-    final matchUrl = _matchUrlFor(manga);
+    final matchUrl = matchUrlFor(manga);
     if (kDebugMode) {
       debugPrint('[TrackUpdate] matchUrl=$matchUrl');
     }

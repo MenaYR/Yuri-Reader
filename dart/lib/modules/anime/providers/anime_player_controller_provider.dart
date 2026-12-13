@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:yuri_reader/repositories/chapter_repository.dart';
 import 'package:yuri_reader/repositories/settings_repository.dart';
@@ -9,6 +10,7 @@ import 'package:yuri_reader/modules/manga/reader/mixins/chapter_controller_mixin
 import 'package:yuri_reader/utils/extensions/chapter_extensions.dart';
 import 'package:yuri_reader/modules/more/settings/player/providers/player_state_provider.dart';
 import 'package:yuri_reader/services/aniskip.dart';
+import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/utils/chapter_recognition.dart';
 import 'package:yuri_reader/utils/riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -117,30 +119,66 @@ class AnimeStreamController extends _$AnimeStreamController
   // AniSkip
   // ---------------------------------------------------------------------------
 
-  (int, int)? _getTrackId() {
-    final malId = trackRepository.getMediaIdBySyncAndManga(
-      1,
-      episode.manga.value!.id!,
-    );
-    final aniId = trackRepository.getMediaIdBySyncAndManga(
-      2,
-      episode.manga.value!.id!,
-    );
-    return switch (malId) {
-      != null => (malId, 1),
-      == null => switch (aniId) {
-        != null => (aniId, 2),
-        _ => null,
-      },
-      _ => null,
-    };
+  /// The id the skip service asks about, and which service it belongs to
+  /// (1 MyAnimeList, 2 AniList).
+  ///
+  /// The rows the old trackers wrote answer first, so a machine that still has
+  /// them behaves as before. When there is no row, the id comes from the
+  /// tracker program's own entry for this title, the same entry a progress
+  /// write lands on. That is a read: nothing is written, and the service the
+  /// lists are read from is not changed.
+  Future<(int, int)?> _getTrackId() async {
+    final mangaId = episode.manga.value!.id!;
+    final malId = trackRepository.getMediaIdBySyncAndManga(1, mangaId);
+    if (malId != null) return (malId, 1);
+    final aniId = trackRepository.getMediaIdBySyncAndManga(2, mangaId);
+    if (aniId != null) return (aniId, 2);
+    return _trackedId();
+  }
+
+  /// The id the tracker program holds for this title, or null when it cannot
+  /// answer: the program is not running, the entry is not found, or the entry
+  /// has no id the skip service takes.
+  Future<(int, int)?> _trackedId() async {
+    final manga = episode.manga.value;
+    final title = manga?.name;
+    if (manga == null || title == null || title.isEmpty) return null;
+    try {
+      final result = await YuriSyncService().entryFind(
+        title: title,
+        type: 'anime',
+        url: episode.matchUrlFor(manga),
+      );
+      final entry = result['entry'];
+      if (entry is! Map) {
+        debugPrint('[AniSkip] no tracked entry for "$title"');
+        return null;
+      }
+      final provider = entry['shortName'];
+      final malId = (entry['malId'] as num?)?.toInt();
+      final aniId = (entry['aniId'] as num?)?.toInt();
+      // The entry's own service comes first: the skip service asks AniList
+      // itself when the entry is on AniList, and takes a MyAnimeList id as it
+      // is.
+      if (provider == 'AniList' && aniId != null) return (aniId, 2);
+      if (provider == 'MAL' && malId != null) return (malId, 1);
+      // Another service's entry still names one of the two, when the tracker
+      // knows it.
+      if (malId != null) return (malId, 1);
+      if (aniId != null) return (aniId, 2);
+      debugPrint('[AniSkip] no skip id for "$title" (entry on $provider)');
+      return null;
+    } catch (error) {
+      debugPrint('[AniSkip] could not read the entry for "$title": $error');
+      return null;
+    }
   }
 
   Future<List<Results>?> getAniSkipResults(
     Function(List<Results>) result,
   ) async {
     await Future.delayed(const Duration(milliseconds: 300));
-    final id = _getTrackId();
+    final id = await _getTrackId();
     if (id != null) {
       final res = await ref
           .read(aniSkipProvider.notifier)
