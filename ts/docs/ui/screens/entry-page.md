@@ -31,14 +31,17 @@ under the cover.
 - The count is written back when you submit it, not on every keystroke.
 - The state dot and the way out to the service are always visible. MAL-Sync
   swaps one for the other on hover; a touch screen has no hover.
-- Correcting a wrong match is not on this page. The app keeps that on the
-  title's page in the library, as a sheet beside the title.
+- Correcting a wrong match is not on this page. On
+  [a title's page in the library](title-page.md) the Tracking button opens
+  MAL-Sync's correction sheet, and Wrong? on the bar after a sync opens the
+  same sheet.
 
 ## Why it differs
 
 There is no Streaming section because there is nowhere for it to lead: the app
-does not play from streaming sites, it reads from its own extensions, so a
-list of sites to watch on would take you out of the app for no reason.
+does not open streaming sites at all, it opens titles from its own extensions,
+so a list of sites to watch on would take the reader out of the app for no
+reason.
 
 Recommended titles are simply not carried yet; nothing takes their place.
 

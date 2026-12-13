@@ -7,7 +7,7 @@ with what the app does instead.
 
 | Piece | In MAL-Sync | In the app | Status |
 |---|---|---|---|
-| [The floating button](floating-button.md) | a round button fixed on every page, opens the panel | no page to float over; the mark becomes the tracker button on a title's page | skipped |
+| [The floating button](floating-button.md) | a round button fixed on every page, opens the panel | no page to float over; the mark becomes the Tracking button on a title's page | skipped |
 | [The panel](panel.md) | chapter, volume, status and score controls injected beside the site's list | the card on the title's own page | adapted |
 | [The bar after a sync](sync-bar.md) | a bottom bar with Undo and Wrong? | a bottom bar with Undo and Wrong? | adapted |
 | [The chapter list marks and the next-chapter link](list-marks.md) | the site's own rows marked; a next-chapter link flashed | the app's own list and reader navigation | adapted, the link skipped |

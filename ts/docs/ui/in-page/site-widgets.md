@@ -21,8 +21,8 @@ its score happen where the site would have offered them.
 ## What the app does
 
 The same two live in the panel, not beside a site's list: Add when the title is
-not on the list, and the score as a link to the entry's page. The tracked entry's
-own page carries the full update block instead of AniList's injected one.
+not on the list, and the score as a link to the entry's page. The MAL-Sync tab's
+entry page carries the full update block instead of AniList's injected one.
 
 ## Why it differs
 

@@ -16,15 +16,15 @@ search and the settings are all the app's own screens over the same data.
 
 ## Where the pages are
 
-- [`ui/screens/`](ui/screens/README.md) - the list, one title's page, search,
-  settings, the first-run wizard, and the frame the screens sit in.
+- [`ui/screens/`](ui/screens/README.md) - the list, a tracked title's page, the
+  app's own title page, search, settings, the first-run wizard, and the frame
+  the screens sit in.
 - [`ui/settings-sections/`](ui/settings-sections/README.md) - one page per
   section of MAL-Sync's settings, in the order its settings page shows them.
 
 A separate sibling folder under `ui/` covers the pieces that are not screens:
 the bar that appears after a sync, the panel beside a chapter list, the
-correction sheet, the float button. Those are written separately and are only
-named from here.
+correction sheet, the float button. They are only named from here.
 
 ## Reading a page
 

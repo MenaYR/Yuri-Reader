@@ -15,9 +15,9 @@ No screen searches the tracking service. The app's own global search looks
 through its extensions for something to read, which is a different question.
 
 The one place a service search does happen is fixing a wrong match: on a
-title's page in the library, the correction sheet opens with the title already
-searched and lists the results to pick from. That sheet is documented with the
-other pieces that live inside a page, not here.
+title's page in the library, the Tracking button opens the correction sheet
+with the title already searched and lists the results to pick from. That sheet
+is documented with the other pieces that live inside a page, not here.
 
 The list's own search box only narrows the list that is already loaded.
 

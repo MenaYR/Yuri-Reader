@@ -13,15 +13,17 @@ the site, the type, or MAL-Sync), and whether the presence shows buttons.
 
 ## What the app has
 
-Three switches of its own: enable Discord Rich Presence, hide it in incognito,
-and show reading or watching progress.
+Five switches of its own: Enable Discord RPC, Hide Discord RPC while in
+Incognito, Show current chapter in Discord (requires a restart), Show current
+title in Discord, and Show current cover image in Discord.
 
 ## Why it differs
 
-The app's presence describes the app, not a website: what you are reading or
-watching in it, with the app's own artwork. The three look options belong to a
-presence built out of a web page's title, cover and address, and there is no
-page here to take them from.
+The app's presence describes the app, not a website: what is being read or
+watched in it, with the app's own icon and, when the switch is on, the title's
+cover. MAL-Sync's two choices name a site and a page that the app does not
+have, so the app offers the two parts that still mean something here as plain
+switches: the title and the cover can each be shown or left out.
 
 The section is not on the MAL-Sync settings page because the presence is not
 one of the MAL-Sync screens' features: it is on wherever the app is used,

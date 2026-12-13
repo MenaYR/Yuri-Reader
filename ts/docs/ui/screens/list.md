@@ -3,8 +3,8 @@
 **Status: adapted**
 
 Where the app keeps it: the **MAL-Sync** tab in the navigation bar, between
-Browse and More. It opens from More > Settings > Tracking as well, and from
-Manage trackers.
+Browse and More. It opens from the MAL-Sync row in More > Settings > Tracking
+as well.
 
 ## What MAL-Sync's list page shows
 
@@ -45,5 +45,5 @@ because the app asks for the whole state in one call.
 
 Two things are missing rather than different. The random pick has no
 replacement in the app. So does the link to where a title can be watched,
-because the app has no streaming sources: a title is read in the app's own
-reader, so a streaming link would lead out of the app for no reason.
+because the app has no streaming sources: a title is opened in the app's own
+reader or player, so a streaming link would lead out of the app for no reason.

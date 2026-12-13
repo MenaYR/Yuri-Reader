@@ -3,7 +3,8 @@
 **Status: adapted**
 
 Where the app keeps it: the sheet that opens from Wrong? on the after-sync bar,
-and from the tracker button on a title's page.
+and from the Tracking button on a title's page, including a television's anime
+page.
 
 ## What MAL-Sync's correction search is
 
@@ -25,9 +26,13 @@ The same search as a sheet that rises over the app:
 - the results; picking one keeps it as this title's match and closes the sheet.
 
 The picked match is kept on the title's MAL-Sync row, and the panel and the next
-sync read it back, so a corrected title stays corrected.
+sync read it back, so a corrected title stays corrected. On a television's
+anime page the Tracking action opens the same sheet; before More > Settings >
+Tracking carries the MAL-Sync row it opens that screen instead, because there
+is no entry to correct against yet.
 
 ## Why it differs
 
-It is a sheet rather than a layer over a page, because there is no page under it
-to keep visible. The search is the app's own, against the same service.
+It is a sheet raised over the app rather than a layer over a site's page,
+because there is no site page under it. The search is the app's own, against
+the same service.

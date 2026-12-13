@@ -19,11 +19,14 @@ The extension speaks through bars drawn on the page:
 
 The app has the same kinds of bar, drawn by the app rather than the page:
 
-- the bottom bar after a sync, with the same text and Undo / Wrong?;
+- the bottom bar after a sync, with the same text, one line per service it
+  reached, and Undo / Wrong?;
 - a red bottom bar when an undo fails, and a short message when the panel or the
   entry page cannot save;
-- the questions before a bump ("Start reading?" and "Set as completed?", the
-  second with a score), as Yes / No bars at the top.
+- the two questions as Yes / No bars at the top: `Start reading?` (or `Start
+  watching?` on a watching title) when a reader opens a chapter of a title that
+  has not started yet, and `Set as completed?` with a score dropdown when the
+  last chapter is reached.
 
 The bar is an app overlay, so it shows over the reader as well, including in
 fullscreen reading; there is no separate fullscreen bar.

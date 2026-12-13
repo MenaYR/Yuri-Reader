@@ -23,6 +23,7 @@ re-reads the entry after each sync so the panel shows the new value in place.
 ## Why it differs
 
 There is no third-party page to fill. The app's equivalents are its own screens:
-the MAL-Sync tab lists the entries, a title's page carries the panel, and a
-tracked entry's page carries its update controls. Opening the entry's page on the
-service hands it to the browser, and the app puts nothing into the page there.
+the MAL-Sync tab lists the entries, a title's page in the library carries the
+panel, and the MAL-Sync tab's entry page carries its update controls. Opening
+the entry's page on the service hands it to the browser, and the app puts
+nothing into the page there.

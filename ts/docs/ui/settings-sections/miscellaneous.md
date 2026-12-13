@@ -10,9 +10,13 @@ Clear cache throws away the cached pages behind the screens.
 
 ## What the app has
 
-None of the three. The interface language is a setting of the whole app, under
-Appearance; writing tags back is a switch under Titles and tags; and there is
-no action that strips tags from entries.
+None of the three as MAL-Sync means them. The interface language is a setting
+of the whole app, under Appearance; writing tags back is a switch under Titles
+and tags; and there is no action that strips tags from entries.
+
+Cache is managed on the app's own Data and storage screen instead: a Clear
+chapter and episode cache button, with the size it takes, and a Clear
+chapter/episode cache on app launch switch.
 
 ## Why it differs
 
@@ -25,5 +29,6 @@ services' lists. The app writes tags only when the switch for it is on, so the
 repair would have to name a set of entries it does not keep track of. It is
 not there yet.
 
-There is no cache switch at all. What the app caches is covers and pages, kept
-beside its own data, and no screen offers to throw that away.
+The cache action is not MAL-Sync's either. What it clears is the chapter and
+episode pages and images the app fetched, not the app's own data, and it lives
+with the app's storage rather than on a MAL-Sync settings page.

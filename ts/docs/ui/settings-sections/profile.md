@@ -14,18 +14,24 @@ service's sign-in page.
 
 ## What the app shows
 
-A circle holding the first letter of the service, the service's name, and a
-Logout row when the sync layer is set to a service it can sign out of. Nothing
-is shown before a service is chosen except "No service set".
+A circle with the account's picture when the service gives one; without a
+picture it holds the first letter of the account's name, and without a name the
+service's own first letter. The account's name sits over the service's name
+when the service names the account; before that the service's name stands
+alone, and with no service set the block reads `No service set`. A Logout row
+sits at the end of the block when the sync mode names a service the app knows.
 
-The account's own name and picture are not looked up. Because the app only
-asks for them on this block and nowhere else, it does not ask at all.
+The account is asked from the bridge, which holds the sign-in and makes the
+service's own "who am I" call once per service, then keeps the answer against
+that sign-in. The screen only asks and draws.
 
 ## Why it differs
 
-Signing in happens on the list sync screen, on the tile of each service the app
-has a sign-in for (see [List sync](list-sync.md)), so this block offers no
-second sign-in for the same account.
+Signing in happens on the list sync screen, on a service's tile (see
+[List sync](list-sync.md)), so this block offers no Authenticate link and no
+service picker of its own; the service it shows is the one the tracking
+settings name.
 
-A letter stands in for the picture because the picture comes from the service
-and the app never asks it.
+A failed account lookup leaves the block on the service's own letter rather
+than showing an empty picture: the sign-in still stands, and the name is only
+what the service chose to add.

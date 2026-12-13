@@ -4,10 +4,11 @@
 
 ## What MAL-Sync's wizard does
 
-An install page, shown before the rest of the app, in six steps: a welcome,
-how it works, how to keep the extension in the browser's toolbar, links to add
-it from, the permissions it needs, then choosing the tracking service and
-signing in. A progress bar runs along the top and each step has Back and Next.
+An install page, shown before the rest of the app, in seven pages: a welcome,
+how MAL-Sync works, how to fix a wrong detection, which quick links to offer,
+which anime database to use, the permissions it needs, then signing in. A
+progress bar runs along the top, and Back and Next sit under the first pages;
+the last two carry neither.
 
 ## What the app has
 
@@ -19,7 +20,7 @@ belongs to the app, not to MAL-Sync, and is not this wizard redrawn.
 
 ## Why it differs
 
-Every step of the wizard is a browser step. There is no extension to install
-or pin, no toolbar to reach, no site permissions to grant, and no tab in which
-to sign in. The one job they share, telling a new user what to do first, is
-done by the app's own first-run screen.
+The browser steps are gone: there is no extension to install or pin, no site
+permissions to grant, and no tab in which to sign in. The one job the wizard
+shares with the app's first-run screen, telling a new user what to do first, is
+done by that screen.

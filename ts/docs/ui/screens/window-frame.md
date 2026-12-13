@@ -18,7 +18,7 @@ a close icon. The header changes its background once the page is scrolled.
 The app's own window and navigation. The list is a tab in the navigation bar;
 a title's page and the settings screens are pushed on top of it and come back
 with the platform's back gesture or arrow. The search box and the settings
-gear are in the list's own header; the title's page has its own.
+gear are in the list's own header; a title's page has its own header.
 
 ## Why it differs
 
