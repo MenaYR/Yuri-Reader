@@ -1,7 +1,3 @@
-import 'dart:async';
-import 'dart:io';
-
-import 'package:yuri_reader/services/external_browser.dart';
 import 'package:yuri_reader/eval/model/m_bridge.dart';
 import 'package:yuri_reader/main.dart';
 import 'package:yuri_reader/models/manga.dart';
@@ -13,7 +9,6 @@ import 'dart:math';
 import 'package:yuri_reader/models/track_search.dart';
 import 'package:yuri_reader/modules/more/settings/track/myanimelist/model.dart';
 import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
-import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/services/http/m_client.dart';
 import 'package:yuri_reader/services/discovery/service_availability.dart';
 import 'package:yuri_reader/utils/localized_message.dart';
@@ -24,15 +19,7 @@ part 'anilist.g.dart';
 @riverpod
 class Anilist extends _$Anilist implements BaseTracker {
   final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
-  static final _isDesktop = Platform.isWindows || Platform.isLinux;
-  final String _clientId = _isDesktop ? '13587' : '13588';
   static const String _baseApiUrl = "https://graphql.anilist.co/";
-  final String _redirectUri = _isDesktop
-      ? 'http://localhost:43824/success?code=1337'
-      : 'yurireader://success?code=1337';
-  final String _clientSecret = _isDesktop
-      ? 'tJA13cAR2tCCXrJCwwvmwEDbWRoIaahFiJTXToHd'
-      : 'G2fFUiGtgFd60D0lCkhgGKvMmrCfDmZXADQIzWXr';
 
   @override
   void build({
@@ -40,61 +27,6 @@ class Anilist extends _$Anilist implements BaseTracker {
     ItemType? itemType,
     required dynamic widgetRef,
   }) {}
-
-  Future<bool?> login() async {
-    final callbackUrlScheme = _isDesktop
-        ? 'http://localhost:43824'
-        : 'yurireader';
-    final loginUrl =
-        'https://anilist.co/api/v2/oauth/authorize?client_id=$_clientId'
-        '&redirect_uri=$_redirectUri&response_type=code';
-
-    try {
-      final uri = await ExternalBrowser.openOAuth(
-        loginUrl,
-        port: 43824,
-        callbackUrlScheme: callbackUrlScheme,
-      );
-
-      final code = uri?.queryParameters['code'];
-      if (code == null) return null;
-      final response = await http.post(
-        Uri.parse('https://anilist.co/api/v2/oauth/token'),
-        body: {
-          'grant_type': 'authorization_code',
-          'client_id': _clientId,
-          'client_secret': _clientSecret,
-          'redirect_uri': _redirectUri,
-          'code': code,
-        },
-      );
-      final res = jsonDecode(response.body) as Map<String, dynamic>;
-      final aLOAuth = OAuth.fromJson(res)
-        ..expiresIn = DateTime.now()
-            .add(Duration(seconds: res['expires_in']))
-            .millisecondsSinceEpoch;
-      final currenUser = await _getCurrentUser(aLOAuth.accessToken!);
-      widgetRef
-          .read(tracksProvider(syncId: syncId).notifier)
-          .login(
-            TrackPreference(
-              syncId: syncId,
-              username: currenUser.$1,
-              prefs: jsonEncode({"scoreFormat": currenUser.$2}),
-              oAuth: jsonEncode(aLOAuth.toJson()),
-            ),
-          );
-
-      // Forward token to the Yuri-Sync MALSync bridge.
-      unawaited(
-        YuriSyncService().setAuthToken('anilist', aLOAuth.accessToken!),
-      );
-
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
 
   @override
   Future<Track> update(Track track, bool isManga) async {
@@ -437,37 +369,6 @@ class Anilist extends _$Anilist implements BaseTracker {
       ServiceAvailability.markUp(DiscoveryService.anilist);
       return data;
     }
-  }
-
-  Future<(String, String)> _getCurrentUser(String accessToken) async {
-    const query = '''
-    query User {
-      Viewer {
-        id
-        mediaListOptions {
-          scoreFormat
-        }
-      }
-    }
-    ''';
-
-    final body = {"query": query};
-
-    final response = await http.post(
-      Uri.parse(_baseApiUrl),
-      headers: {
-        "Content-Type": "application/json",
-        'Authorization': 'Bearer $accessToken',
-      },
-      body: json.encode(body),
-    );
-    final data = json.decode(response.body);
-
-    final viewer = data['data']['Viewer'];
-    return (
-      viewer['id'].toString(),
-      viewer['mediaListOptions']['scoreFormat'].toString(),
-    );
   }
 
   Future<String> _getAccessToken() async {

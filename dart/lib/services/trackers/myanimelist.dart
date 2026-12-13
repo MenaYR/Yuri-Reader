@@ -1,44 +1,26 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http_interceptor/http_interceptor.dart';
 import 'package:intl/intl.dart';
+import 'package:yuri_reader/eval/model/m_bridge.dart';
 import 'package:yuri_reader/models/manga.dart';
 import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/models/track_preference.dart';
 import 'package:yuri_reader/models/track_search.dart';
 import 'package:yuri_reader/modules/more/settings/track/myanimelist/model.dart';
 import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
-import 'package:yuri_reader/services/external_browser.dart';
 import 'package:yuri_reader/services/http/m_client.dart';
-import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
+import 'package:yuri_reader/utils/localized_message.dart';
 import 'package:yuri_reader/utils/log/logger.dart';
 import 'base_tracker.dart';
-import 'expiring_oauth_tracker.dart';
-import 'tracker_account.dart';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'myanimelist.g.dart';
 
 @riverpod
-class MyAnimeList extends _$MyAnimeList
-    with ExpiringOAuthTracker
-    implements BaseTracker {
+class MyAnimeList extends _$MyAnimeList implements BaseTracker {
   final http = MClient.init(reqcopyWith: {'useDartHttpClient': true});
-  static const _baseOAuthUrl = 'https://myanimelist.net/v1/oauth2';
   static const _baseApiUrl = 'https://api.myanimelist.net/v2';
-  String codeVerifier = "";
-  static final _isDesktop = (Platform.isWindows || Platform.isLinux);
-  static const _desktopClientId = '39e9be346b4e7dbcc59a98357e2f8472';
-  static const _mobileClientId = '0c9100ccd443ddb441a319a881180f7f';
-  final _clientId = _isDesktop ? _desktopClientId : _mobileClientId;
-
-  String getFallbackClientId(String usedId) {
-    return usedId == _desktopClientId ? _mobileClientId : _desktopClientId;
-  }
 
   @override
   void build({
@@ -47,82 +29,21 @@ class MyAnimeList extends _$MyAnimeList
     required dynamic widgetRef,
   }) {}
 
-  Future<bool?> login() async {
-    final callbackUrlScheme = _isDesktop
-        ? 'http://localhost:43824'
-        : 'yurireader';
-    final loginUrl = _authUrl();
-
-    try {
-      final uri = await ExternalBrowser.openOAuth(
-        loginUrl,
-        port: 43824,
-        callbackUrlScheme: callbackUrlScheme,
-      );
-      final code = uri?.queryParameters['code'];
-      if (code == null) return null;
-
-      final oAuthData = await _getOAuth(code);
-      final oAuth = buildExpiringOAuth(oAuthData, _clientId);
-      _saveOAuth(await _getUserName(oAuth.accessToken!), oAuth);
-
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  @override
-  String get trackerName => "MyAnimeList";
-
-  @override
-  Future<void> saveRefreshedOAuth(OAuth oAuth) async =>
-      _saveOAuth(await _getUserName(oAuth.accessToken!), oAuth);
-
-  @override
-  Future<OAuth?> refreshOAuth(OAuth oldOAuth) async {
-    String primaryClientId = oldOAuth.clientId ?? _clientId;
-
-    Future<OAuth?> tryRefresh(String cid) async {
-      final response = await http.post(
-        Uri.parse('$_baseOAuthUrl/token'),
-        body: {
-          'client_id': cid,
-          'grant_type': 'refresh_token',
-          'refresh_token': oldOAuth.refreshToken,
-        },
-      );
-      if (response.statusCode != 200) return null;
-      final body = jsonDecode(response.body) as Map<String, dynamic>;
-      return buildExpiringOAuth(body, cid);
-    }
-
-    return await tryRefresh(primaryClientId) ??
-        await tryRefresh(getFallbackClientId(primaryClientId));
-  }
-
-  void _saveOAuth(TrackerAccount user, OAuth oAuth) {
-    widgetRef
-        .read(tracksProvider(syncId: syncId).notifier)
-        .login(
-          TrackPreference(
-            syncId: syncId,
-            username: user.id,
-            displayName: user.name,
-            avatarUrl: user.avatarUrl,
-            prefs: "",
-            oAuth: jsonEncode(oAuth.toJson()),
-          ),
-        );
-
-    // Forward token to the Yuri-Sync MALSync bridge.
-    unawaited(
-      YuriSyncService().setAuthToken(
-        'mal',
-        oAuth.accessToken!,
-        refreshToken: oAuth.refreshToken,
-      ),
+  /// The stored token for this tracker, which the sync bridge obtains. Renewing
+  /// it is the bridge's too, so an expired one ends this tracker's session here
+  /// rather than being traded for a new one.
+  Future<String> getAccessToken() async {
+    final track = widgetRef.read(tracksProvider(syncId: syncId));
+    final oAuth = OAuth.fromJson(
+      jsonDecode(track!.oAuth!) as Map<String, dynamic>,
     );
+    final expiresIn = DateTime.fromMillisecondsSinceEpoch(oAuth.expiresIn!);
+    if (DateTime.now().isBefore(expiresIn)) return oAuth.accessToken!;
+    widgetRef.read(tracksProvider(syncId: syncId).notifier).logout();
+    botToast(
+      localizedMessage((l10n) => l10n.tracker_token_expired("MyAnimeList")),
+    );
+    throw Exception("Token expired");
   }
 
   @override
@@ -278,18 +199,6 @@ class MyAnimeList extends _$MyAnimeList
     return date;
   }
 
-  String _codeVerifier() {
-    final random = Random.secure();
-    final values = List<int>.generate(200, (i) => random.nextInt(256));
-    codeVerifier = base64UrlEncode(values).substring(0, 128);
-    return codeVerifier;
-  }
-
-  String _authUrl() {
-    _codeVerifier();
-    return '$_baseOAuthUrl/authorize?client_id=$_clientId&code_challenge=$codeVerifier&response_type=code';
-  }
-
   TrackStatus _getMALTrackStatus(String status, bool isManga) {
     return switch (status) {
       "reading" when isManga => TrackStatus.reading,
@@ -337,28 +246,6 @@ class MyAnimeList extends _$MyAnimeList
       "plan_to_watch" when !isManga => TrackStatus.planToWatch,
       _ => isManga ? TrackStatus.reading : TrackStatus.planToWatch,
     };
-  }
-
-  Future<dynamic> _getOAuth(String code) async {
-    final params = {
-      'client_id': _clientId,
-      'code': code,
-      'code_verifier': codeVerifier,
-      'grant_type': 'authorization_code',
-    };
-    final response = await http.post(
-      Uri.parse('$_baseOAuthUrl/token'),
-      body: params,
-    );
-    return jsonDecode(response.body);
-  }
-
-  Future<TrackerAccount> _getUserName(String accessToken) async {
-    final response = await _makeGetRequest(
-      Uri.parse('$_baseApiUrl/users/@me'),
-      accessToken,
-    );
-    return malAccount(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   @override
@@ -456,14 +343,16 @@ class MyAnimeList extends _$MyAnimeList
     throw UnimplementedError();
   }
 
+  /// True while the stored token is still good. It is not renewed here: the
+  /// bridge keeps the sign-in, and this only reports what it holds.
   @override
   Future<bool> checkRefresh() async {
     try {
-      await getAccessToken(bypass: true);
-      AppLogger.log("Refreshed MAL token!");
+      await getAccessToken();
+      AppLogger.log("MyAnimeList token is still valid.");
       return true;
     } catch (e) {
-      AppLogger.log("Failed to refresh MAL token:", logLevel: LogLevel.error);
+      AppLogger.log("MyAnimeList token is no longer valid.", logLevel: LogLevel.error);
       AppLogger.log(e.toString(), logLevel: LogLevel.error);
       return false;
     } finally {
