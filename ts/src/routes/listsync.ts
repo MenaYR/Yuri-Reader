@@ -3,7 +3,6 @@
 import type { listElement } from '../../vendor/malsync/src/_provider/listAbstract';
 import {
   generateSync,
-  getList,
   getListProvider,
   retriveLists,
   syncList,
@@ -68,6 +67,29 @@ function stateText(text: unknown): string {
   return typeof text === 'string' ? text : '';
 }
 
+/// A provider's list class, as this route reaches it: the class malsync's
+/// providers are, narrowed to the two members a retrieval calls.
+type ListProviderClass = new (
+  status: number,
+  listType: ListType,
+) => {
+  getCompleteList(): Promise<listElement[]>;
+  errorMessage(error: unknown): unknown;
+};
+
+/// What `retriveLists` fetches a provider's list with, minus malsync's own
+/// `getList`: that one logs every rejection with its stack, and on this page a
+/// service that is not signed in, or that does not support the chosen type, is
+/// an ordinary answer - its text is the state line the tile prints. So the
+/// rejection is passed on silently, carrying the provider's own text exactly as
+/// `getList` throws it, and the tile reads the same.
+function retrieveQuietly(Prov: ListProviderClass, type: ListType): Promise<listElement[]> {
+  const listProvider = new Prov(7, type);
+  return listProvider.getCompleteList().catch(e => {
+    throw listProvider.errorMessage(e);
+  });
+}
+
 /// The last answer each type produced. A run may only write entries this
 /// service handed out, so this is what a run is checked against; it is dropped
 /// once used, because the answer it holds no longer describes the accounts.
@@ -113,7 +135,7 @@ export async function handleListSyncState(
     animeoshi: { text: 'Init', list: null, master: false },
   });
 
-  const { master, slaves, typeArray } = await retriveLists(providerList, type, getList);
+  const { master, slaves, typeArray } = await retriveLists(providerList, type, retrieveQuietly);
 
   const list: Record<string, { diff: boolean; master: WireSource; slaves: WireSource[] }> = {};
   const missing: WireSource[] = [];

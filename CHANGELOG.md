@@ -14,6 +14,12 @@
   entries whose progress, score or status differ between them, and the titles
   another service is missing, and a sync writes only what that page showed
 
+#### Fixed
+- Opening the List Sync page no longer reports a crash for every tracking
+  service that is not signed in, or that does not support the chosen type:
+  those are the state lines the page already shows, and nothing is logged
+  for them
+
 ### [2026-12-12]
 
 #### Changed
