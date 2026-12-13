@@ -25,6 +25,10 @@
   behind it
 - Finishing a chapter sends its progress through MAL-Sync only, and the cache the
   tracker library kept is no longer stored
+- The "Start reading?" question comes up when a chapter is opened, instead of at
+  the end of the chapter, so the status is set before the progress it belongs to;
+  a yes starts the entry and a no writes nothing, and the chapter's progress still
+  goes out on its own, with "Set as completed?" on the last one
 - The List Sync page signs in through the tracker program: its Here opens the
   browser, the program keeps the sign-in and names the account, and its cross
   signs that service out of the program and nothing else. The page no longer
