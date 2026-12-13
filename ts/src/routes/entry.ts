@@ -5,12 +5,15 @@ import {
   singleClasses,
 } from '../../vendor/malsync/src/_provider/singleFactory';
 import { getList } from '../../vendor/malsync/src/_provider/listFactory';
+import { UserList as LocalList } from '../../vendor/malsync/src/_provider/Local/list';
 import { search } from '../../vendor/malsync/src/_provider/searchFactory';
+import { urlToSlug } from '../../vendor/malsync/src/utils/slugs';
 import type { listElement } from '../../vendor/malsync/src/_provider/listAbstract';
 import type { SingleAbstract } from '../../vendor/malsync/src/_provider/singleAbstract';
 import type { SyncTypes } from '../../vendor/malsync/src/_provider/helper';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 import * as helper from '../../vendor/malsync/src/_provider/helper';
+import { api } from '../shim/api';
 
 /// A call may name the service it is meant for. These calls used to fall back to
 /// MyAnimeList when nothing was named, and then wrote that fallback over the
@@ -34,6 +37,70 @@ function namedMode(params: Record<string, unknown>): SyncTypes | null {
 /// the caller did not give one.
 function effectiveProvider(params: Record<string, unknown>, type: 'anime' | 'manga'): string {
   return namedProvider(params) ?? helper.getSyncMode(type);
+}
+
+/// The entries this program keeps itself, which no account holds: malsync's
+/// local list stores each one under `local://<page>/<type>/<id>` in the same
+/// storage the list factory folds into every list when `localSync` is on. The
+/// page is where the series was seen, here the site the app named; the id is
+/// the series' own id there, or one this bridge derives from the title.
+const LOCAL_ADDRESS = /^local:\/\//i;
+
+/// The storage key of a local address. A brand new entry's address may carry
+/// the title as a fifth part - that is how malsync learns a new entry's name -
+/// but the entry itself is the four parts before it.
+function localKey(url: string): string | null {
+  if (!LOCAL_ADDRESS.test(url)) return null;
+  const parts = url.split('/');
+  const page = parts[2] ?? '';
+  const id = parts[4] ?? '';
+  if (!page || !id) return null;
+  const type = parts[3] === 'anime' ? 'anime' : 'manga';
+  return `local://${page}/${type}/${id}`;
+}
+
+/// The site an address belongs to, used as the page of a local entry.
+function localPage(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./i, '');
+    return host || 'local';
+  } catch {
+    return 'local';
+  }
+}
+
+/// A stable id for an entry that has no id of its own, so asking about the same
+/// series a second time reaches the entry the first ask made.
+function localId(seed: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of Buffer.from(seed, 'utf-8')) {
+    hash ^= BigInt(byte);
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+/// Whether a call means a local entry: it names no service, and the address it
+/// carries - if any - is not one the tracker's services answer for. An address
+/// that names an online service keeps being written to that service.
+function localRequest(params: Record<string, unknown>): boolean {
+  if (namedProvider(params)) return false;
+  if (params.mediaId !== undefined && params.mediaId !== null) return false;
+  const url = typeof params.url === 'string' ? params.url : '';
+  if (!url) return true;
+  if (LOCAL_ADDRESS.test(url)) return true;
+  return !urlToSlug(url).path;
+}
+
+/// The address a local entry is stored under.
+function localAddress(params: Record<string, unknown>, type: 'anime' | 'manga'): string {
+  const url = typeof params.url === 'string' ? params.url : '';
+  const existing = localKey(url);
+  if (existing) return existing;
+  if (url) return `local://${localPage(url)}/${type}/${localId(url)}`;
+  const title = typeof params.title === 'string' ? params.title.trim() : '';
+  if (!title) throw new Error('An entry with no service needs a title');
+  return `local://local/${type}/${localId(`${type}\n${title}`)}`;
 }
 
 /// One entry of the tracked list, in the shape a list needs: what to draw
@@ -61,6 +128,33 @@ function listEntryToJson(entry: listElement): Record<string, unknown> {
   };
 }
 
+/// The list as the app reads it. A local entry answers from the same stored
+/// record malsync writes, because its list carries no dates of its own.
+async function listJson(entries: listElement[]): Promise<Record<string, unknown>[]> {
+  return Promise.all(
+    entries.map(async entry => {
+      const json = listEntryToJson(entry);
+      const address = localKey(String(entry.url ?? ''));
+      if (!address) return json;
+      const stored = (await api.storage.get(address)) ?? {};
+      return {
+        ...json,
+        uid: address,
+        url: address,
+        startDate: stored.startDate ?? null,
+        finishDate: stored.finishDate ?? null,
+      };
+    }),
+  );
+}
+
+/// Whether this program holds any local entry of [type], whatever its state.
+async function hasLocalEntries(type: 'anime' | 'manga'): Promise<boolean> {
+  const stored = (await api.storage.list('sync')) ?? {};
+  const pattern = new RegExp(`^local://[^/]*/${type}`, 'i');
+  return Object.keys(stored).some(key => pattern.test(key));
+}
+
 /// The tracked list of the service the app is set to, the same list the
 /// MAL-Sync app itself shows: malsync's own list classes do the fetching.
 /// [status] is malsync's
@@ -69,7 +163,11 @@ function listEntryToJson(entry: listElement): Record<string, unknown> {
 ///
 /// The list is the one the app is set to. Reading it is not a reason to change
 /// that setting: malsync's list classes pick it themselves, and only signing in
-/// (or the settings row) says which account is the main one.
+/// (or the settings row) says which account is the main one. The local entries
+/// are folded in by malsync's own factory, and an account that cannot answer
+/// does not hide them: its line is in `error`, and the list is what this
+/// program still holds. A state that matches none of them is an empty list, not
+/// that error.
 export async function handleEntryList(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   const provider = namedProvider(params);
   const type = (params.type as 'anime' | 'manga') || 'anime';
@@ -77,9 +175,23 @@ export async function handleEntryList(params: Record<string, unknown>): Promise<
     typeof params.status === 'number' ? (params.status as number) : definitions.status.All;
 
   const list = await getList(status, type);
-  const entries = await list.getCompleteList();
 
-  return { provider, type, status, results: entries.map(listEntryToJson) };
+  try {
+    const entries = await list.getCompleteList();
+    return { provider, type, status, results: await listJson(entries) };
+  } catch (error) {
+    const local = new LocalList(status, type);
+    local.modes.initProgress = true;
+    const entries = await local.getCompleteList();
+    if (!entries.length && !(await hasLocalEntries(type))) throw error;
+    return {
+      provider,
+      type,
+      status,
+      results: await listJson(entries),
+      error: list.errorMessage(error),
+    };
+  }
 }
 
 function malUrl(type: 'anime' | 'manga', id: number | string): string {
@@ -140,6 +252,66 @@ function singleToJson(single: any): Record<string, unknown> {
   };
 }
 
+/// One entry as the app reads it. A local entry answers from the record malsync
+/// stores for it, so its name, cover and dates survive a read even though the
+/// local single has no setter for them.
+async function entryJson(single: any): Promise<Record<string, unknown>> {
+  const json = singleToJson(single);
+  const address = localKey(String(json.url ?? ''));
+  if (!address) return json;
+  const stored = (await api.storage.get(address)) ?? {};
+  return {
+    ...json,
+    url: address,
+    title: typeof stored.name === 'string' ? stored.name : json.title,
+    image: typeof stored.image === 'string' ? stored.image : json.image,
+    startDate: stored.startDate ?? null,
+    finishDate: stored.finishDate ?? null,
+  };
+}
+
+/// Writes an entry this program keeps itself. malsync's local single stores the
+/// status, the progress, the volume, the score and the tags; the name, the
+/// cover and the two dates are kept beside them in the same record, because
+/// that single has no setter for them.
+async function writeLocal(
+  params: Record<string, unknown>,
+  type: 'anime' | 'manga',
+  whenNew: boolean,
+): Promise<Record<string, unknown>> {
+  const address = localAddress(params, type);
+  const title = typeof params.title === 'string' ? params.title.trim() : '';
+  // A new entry's name is read from the address' fifth part, so the title
+  // travels there; the entry is still stored and answered as the address.
+  const single = getSingle(title ? `${address}/${encodeURIComponent(title)}` : address);
+  await single.update();
+
+  if (whenNew && !single.isOnList()) single.setStatus(definitions.status.Watching);
+  const progress = params.progress as number | undefined;
+  if (typeof progress === 'number') single.setEpisode(progress);
+  const volume = params.volume as number | undefined;
+  if (typeof volume === 'number') single.setVolume(volume);
+  const status = params.status as number | undefined;
+  if (typeof status === 'number') single.setStatus(status);
+  const score = params.score as number | undefined;
+  if (typeof score === 'number') single.setScore(score);
+  const tags = params.tags as string | undefined;
+  if (tags !== undefined) single._setTags(tags);
+  await single.sync();
+
+  const extra: Record<string, unknown> = {};
+  if (title) extra.name = title;
+  if (typeof params.image === 'string' && params.image) extra.image = params.image;
+  if (params.startDate !== undefined) extra.startDate = params.startDate;
+  if (params.finishDate !== undefined) extra.finishDate = params.finishDate;
+  if (Object.keys(extra).length) {
+    const stored = (await api.storage.get(address)) ?? {};
+    await api.storage.set(address, { ...stored, ...extra });
+  }
+
+  return entryJson(single);
+}
+
 /// The entry a title currently matches, without touching the account.
 ///
 /// The app asks this when it opens a title's page, so it can show that title's
@@ -162,7 +334,7 @@ export async function handleEntryFind(params: Record<string, unknown>): Promise<
       provider,
       type,
       found: true,
-      entry: singleToJson(single),
+      entry: await entryJson(single),
       rating: await single.getRating(),
       statusOptions: single.getStatusCheckbox(),
       scoreOptions: single.getScoreCheckbox(),
@@ -181,7 +353,7 @@ export async function handleEntryFind(params: Record<string, unknown>): Promise<
     provider,
     type,
     found: true,
-    entry: singleToJson(single),
+    entry: await entryJson(single),
     rating: await single.getRating(),
     statusOptions: single.getStatusCheckbox(),
     scoreOptions: single.getScoreCheckbox(),
@@ -196,11 +368,16 @@ export async function handleEntryGet(params: Record<string, unknown>): Promise<R
 
   const single = entrySingle(params, url);
   await single.update();
-  return singleToJson(single);
+  return entryJson(single);
 }
 
 export async function handleEntryUpdate(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   const type = (params.type as 'anime' | 'manga') || 'anime';
+  // A call that names no service keeps its entry here instead of on an
+  // account: the same fields, in the same list, under an address the app can
+  // ask about again.
+  if (localRequest(params)) return writeLocal(params, type, false);
+
   const provider = effectiveProvider(params, type);
   const mediaId = params.mediaId as string | number;
   const url = (params.url as string) || buildUrl(provider, type, mediaId);
@@ -225,11 +402,13 @@ export async function handleEntryUpdate(params: Record<string, unknown>): Promis
   if (tags !== undefined) single._setTags(tags);
 
   await single.sync();
-  return singleToJson(single);
+  return entryJson(single);
 }
 
 export async function handleEntryAdd(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   const type = (params.type as 'anime' | 'manga') || 'anime';
+  if (localRequest(params)) return writeLocal(params, type, true);
+
   const provider = effectiveProvider(params, type);
   const mediaId = params.mediaId as string | number;
   const url = (params.url as string) || buildUrl(provider, type, mediaId);
@@ -246,7 +425,7 @@ export async function handleEntryAdd(params: Record<string, unknown>): Promise<R
     await single.sync();
   }
 
-  return singleToJson(single);
+  return entryJson(single);
 }
 
 export async function handleEntryDelete(params: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -260,4 +439,34 @@ export async function handleEntryDelete(params: Record<string, unknown>): Promis
   await single.delete();
 
   return { provider, mediaId, status: 'deleted' };
+}
+
+/// Whether one address already has an entry: the local list answers from the
+/// record it stores, an account from its own list. An address no service
+/// answers for cannot have an entry.
+async function addressExists(url: string): Promise<boolean> {
+  const address = localKey(url);
+  if (address) return Boolean(await api.storage.get(address));
+  if (!urlToSlug(url).path) return false;
+  const single = getSingle(url);
+  await single.update();
+  return single.isOnList();
+}
+
+/// Which of these addresses already have an entry. Online and local addresses
+/// answer the same way, and the answer says nothing about which kind an
+/// address is.
+export async function handleEntryExists(
+  params: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (!Array.isArray(params.urls)) throw new Error('urls must be the addresses to ask about');
+  const results: { url: unknown; exists: boolean }[] = [];
+  for (const url of params.urls) {
+    if (typeof url !== 'string' || !url) {
+      results.push({ url, exists: false });
+      continue;
+    }
+    results.push({ url, exists: await addressExists(url) });
+  }
+  return { results };
 }

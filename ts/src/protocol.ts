@@ -18,6 +18,7 @@ import {
   handleEntryAdd,
   handleEntryDelete,
   handleEntryList,
+  handleEntryExists,
 } from './routes/entry';
 import { handleEntryMeta } from './routes/meta';
 import { handleListSyncState, handleListSyncRun } from './routes/listsync';
@@ -100,6 +101,9 @@ export async function handleMessage(request: JsonRpcRequest): Promise<JsonRpcRes
         break;
       case 'entry.list':
         result = await handleEntryList(params || {});
+        break;
+      case 'entry.exists':
+        result = await handleEntryExists(params || {});
         break;
       case 'entry.meta':
         result = await handleEntryMeta(params || {});

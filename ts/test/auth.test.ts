@@ -4,6 +4,8 @@
 //
 // Run with: npm test
 
+// MUST load the test's own data folder before the shims
+import './data_folder';
 // MUST load shims before any MALSync vendor imports
 import '../src/shim/index';
 

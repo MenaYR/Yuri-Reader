@@ -10,6 +10,10 @@
   the skip no longer depends on the rows the app's own trackers used to write
 
 #### Added
+- A series with no account can be tracked: its title, status, progress, score,
+  start and finish dates and cover are kept in MAL-Sync's own local list, which
+  shows them in the same list as an account's entries, and the app can ask
+  whether a remembered entry is still there
 - The List Sync page looks like MAL-Sync's own: the anime/manga switch and the
   service tiles in one card, a red Main badge on the service the lists are read
   from, a Mirror badge with a cross to sign out on the other services you are
