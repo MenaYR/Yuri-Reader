@@ -8,6 +8,8 @@
 - A freshly prepared development build no longer fails with a directory error
   because old build files from the upstream checkout were copied along with the
   source
+- Linux builds find the reader's image decoder again after upstream moved its
+  source files
 
 ### [2026-12-14]
 
