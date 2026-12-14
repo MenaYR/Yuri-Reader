@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# compose.sh - build the Yuri-Reader app tree from upstream mangayomi + dart overlay.
+# compose.sh - build the Yuri-Reader app and core trees from the fork + overlay.
 #
 # The Yuri-Reader repo no longer contains the mangayomi app tree. Instead:
 #   dart/vendor/mangayomi  - upstream mangayomi submodule (pinned SHA)
-#   dart/      - Yuri-Reader's own files (replace or add to upstream)
-# This script combines them into a buildable app tree:
-#   1. copy upstream tree
+#   dart/      - Yuri-Reader's app files (replace or add to upstream app)
+#   dart/core/ - Yuri-Reader's core package files (mirror the core package root)
+# This script combines them into buildable sibling trees:
+#   .build/core - mangayomi_core package (first, staged then swapped)
+#   .build/app  - yuri_reader app package
+#   1. copy upstream app tree and compose core from the mirror archive
 #   2. apply the fork's global renames (package name, rust lib, app id,
 #      binary names, display names) - matching exactly what the fork renamed
 #      and what it deliberately left alone (runtime strings, iOS/macOS)
-#   3. overlay the dart files
-#   4. rename the brand inside the translation catalogues
+#   3. overlay the app and core files
+#   4. rewrite the core manifest and brand the core catalogues
+#   5. verify the package rename boundary with check-renames.sh
 #
 # Usage: compose.sh [--overlay-only] [OUT_DIR]
-#   (default: <repo>/.build/app)
+#   (default: <repo>/.build/app; core is the sibling directory named core)
 #   --overlay-only  re-apply the overlay onto a tree that is already prepared,
 #                   keeping its build caches. The caller only uses this when the
-#                   upstream pin has not moved.
+#                   upstream pin, core pin and compose scripts have not moved.
 # Env:   SRC=<upstream tree>    (default: <repo>/dart/vendor/mangayomi)
+#        CORE_SHA=<full sha>    (default: resolve from fork manifest + mirror)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -25,11 +30,86 @@ SRC="${SRC:-$ROOT/dart/vendor/mangayomi}"
 OVERLAY_ONLY=0
 if [ "${1:-}" = "--overlay-only" ]; then OVERLAY_ONLY=1; shift; fi
 OUT="${1:-$ROOT/.build/app}"
+CORE_OUT="$(dirname "$OUT")/core"
 
 if [ ! -f "$SRC/pubspec.yaml" ]; then
   echo "error: upstream mangayomi not found at $SRC" >&2
   echo "       run: git submodule update --init --recursive" >&2
   exit 1
+fi
+
+# Apply the same transforms to a single restored upstream file that the full
+# passes apply to the whole tree.
+transform_app_file() {
+  local out="$1" rel="$2" f="$1/$2"
+  [ -f "$f" ] || return 0
+  case "$rel" in
+    ios/*)
+      case "$rel" in
+        ios/Runner/Info.plist)
+          sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
+            -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
+            -e 's/Mangayomi Forked/YuriReader/g' \
+            -e 's/mangayomi forked/yurireader/g' \
+            -e 's/mangayomi/yurireader/g' \
+            -e 's/Mangayomi/YuriReader/g' \
+            "$f" ;;
+      esac
+      return 0 ;;
+    macos/*)
+      case "$rel" in
+        macos/Runner/Configs/AppInfo.xcconfig|macos/Runner/Info.plist)
+          sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
+            -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
+            -e 's/Mangayomi Forked/YuriReader/g' \
+            -e 's/mangayomi forked/yurireader/g' \
+            -e 's/mangayomi/yurireader/g' \
+            -e 's/Mangayomi/YuriReader/g' \
+            "$f" ;;
+      esac
+      return 0 ;;
+  esac
+  case "$rel" in
+    *.dart)
+      if [ "$rel" != "lib/src/rust/frb_generated.io.dart" ]; then
+        sed -i \
+          -e 's|package:mangayomi/|package:yuri_reader/|g' \
+          -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
+          "$f"
+      fi ;;
+  esac
+  case "$(basename "$rel")" in
+    *.gradle|*.xml|*.plist|*.xcconfig|*.rc|*.cpp|*.cc|*.yaml|*.json|*.sh|*.desktop|*.podspec|*.toml|*.lock|*.cmake|*.rs|*.go|*.kt|CMakeLists.txt)
+      sed -i \
+        -e 's/mangayomi_core/__YR_CORE_PKG__/g' \
+        -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
+        -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
+        -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
+        -e 's/mangayomi_rust/yuri_reader_rust/g' \
+        -e 's/Mangayomi Forked/YuriReader/g' \
+        -e 's/mangayomi forked/yurireader/g' \
+        -e 's/mangayomi/yurireader/g' \
+        -e 's/Mangayomi/YuriReader/g' \
+        -e 's/__YR_CORE_PKG__/mangayomi_core/g' \
+        "$f" ;;
+  esac
+  if [ "$rel" = "windows/runner/Runner.rc" ]; then
+    sed -i \
+      -e 's/VALUE "FileDescription", "yurireader"/VALUE "FileDescription", "YuriReader"/' \
+      -e 's/VALUE "ProductName", "yurireader"/VALUE "ProductName", "YuriReader"/' \
+      "$f"
+  fi
+}
+
+# --- compose core first (staged, then swapped) -----------------------------
+if [ -z "${CORE_SHA:-}" ]; then
+  resolved="$("$ROOT/.scripts/build/core.sh" resolve)"
+  read -r CORE_REF CORE_SHA <<< "$resolved"
+fi
+if [ "$OVERLAY_ONLY" = 1 ]; then
+  "$ROOT/.scripts/build/core.sh" compose --overlay-only "$CORE_OUT" "$OUT"
+else
+  "$ROOT/.scripts/build/core.sh" compose "$CORE_OUT" "$OUT"
 fi
 
 if [ "$OVERLAY_ONLY" = 0 ]; then
@@ -38,37 +118,15 @@ mkdir -p "$OUT"
 cp -a "$SRC/." "$OUT/"
 
 # --- Pass 1: Dart files - package + rust lib renames only -------------------
-# The fork renamed imports (package:mangayomi -> package:yuri_reader) and the
-# rust lib name everywhere, but KEPT runtime strings in Dart code
-# (user-data paths, URL schemes, display text, github URLs).
+# The fork renamed imports (package:mangayomi/ -> package:yuri_reader/) and the
+# rust lib name everywhere, but KEPT runtime strings in Dart code (user-data
+# paths, URL schemes, display text, github URLs). package:mangayomi_core/ is
+# another package and must not be rewritten.
 find "$OUT" -name "*.dart" \
   ! -path "$OUT/lib/src/rust/frb_generated.io.dart" \
   -print0 | xargs -0 sed -i \
-    -e 's/package:mangayomi/package:yuri_reader/g' \
+    -e 's|package:mangayomi/|package:yuri_reader/|g' \
     -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g'
-
-# --- Extension loader ------------------------------------------------------
-# Published extensions import `package:mangayomi/bridge_lib.dart`, which is
-# their API and cannot change. Pass 1 renamed every literal in this tree,
-# including the one the interpreter would register, so the import is mapped
-# back onto this build's own name when an extension is loaded. Applied after
-# Pass 1 so the literals written here keep the upstream name on the left and
-# this build's name on the right. Idempotent; fails loudly if upstream moves
-# the call.
-python3 - "$OUT/lib/eval/dart/service.dart" <<'PYEOF'
-import sys
-path = sys.argv[1]
-text = open(path).read()
-if "replaceAll('package:mangayomi/', 'package:yuri_reader/')" in text:
-    sys.exit(0)
-old = "source.sourceCode!.replaceAll('Client(source)', 'Client()'),"
-new = ("source.sourceCode!\n"
-       "          .replaceAll('package:mangayomi/', 'package:yuri_reader/')\n"
-       "          .replaceAll('Client(source)', 'Client()'),")
-if old not in text:
-    sys.exit("error: the extension loader no longer matches the import patch")
-open(path, "w").write(text.replace(old, new, 1))
-PYEOF
 
 # --- Pass 2: platform / config files - full rename set ----------------------
 # The fork renamed app id, binary names, display names and rust symbols in
@@ -83,6 +141,7 @@ find "$OUT" -type f \
   ! -path "$OUT/ios/*" \
   ! -path "$OUT/macos/*" \
   -print0 | xargs -0 sed -i \
+    -e 's/mangayomi_core/__YR_CORE_PKG__/g' \
     -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
     -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
     -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
@@ -90,7 +149,8 @@ find "$OUT" -type f \
     -e 's/Mangayomi Forked/YuriReader/g' \
     -e 's/mangayomi forked/yurireader/g' \
     -e 's/mangayomi/yurireader/g' \
-    -e 's/Mangayomi/YuriReader/g'
+    -e 's/Mangayomi/YuriReader/g' \
+    -e 's/__YR_CORE_PKG__/mangayomi_core/g'
 
 # ios/macos display-name files (the fork renamed these, kept the rest as-is)
 sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
@@ -139,12 +199,22 @@ fi  # end full composition
 # --- bridge custom files ---------------------------------------------------
 # On an overlay-only pass, files the previous overlay put in the tree that no
 # longer exist here have to go, or they keep compiling as if they were ours.
+# If the path exists in the upstream tree, put that version back instead of
+# deleting it, with the same transforms the full pass applies.
 if [ "$OVERLAY_ONLY" = 1 ] && [ -f "$ROOT/.build/.overlay-files" ]; then
   while IFS= read -r rel; do
-    [ -e "$ROOT/dart/$rel" ] || rm -f "$OUT/${rel#./}"
+    case "$rel" in ./core/*) continue ;; esac
+    [ -e "$ROOT/dart/$rel" ] && continue
+    clean="${rel#./}"
+    rm -f "$OUT/$clean"
+    if [ -e "$SRC/$clean" ] && [ ! -d "$SRC/$clean" ]; then
+      mkdir -p "$(dirname "$OUT/$clean")"
+      cp -a "$SRC/$clean" "$OUT/$clean"
+      transform_app_file "$OUT" "$clean"
+    fi
   done < "$ROOT/.build/.overlay-files"
 fi
-rsync -a --exclude vendor "$ROOT/dart/." "$OUT/"
+rsync -a --exclude '/vendor' --exclude '/core' "$ROOT/dart/." "$OUT/"
 
 # --- removed upstream files ------------------------------------------------
 # Files the fork deleted. Upstream still ships most of them, and the copy at the
@@ -185,7 +255,7 @@ for rel in \
   rm -f "$OUT/$rel" "$OUT/${rel%.dart}.g.dart"
 done
 
-(cd "$ROOT/dart" && find . -type f ! -path './vendor/*' -print) \
+(cd "$ROOT/dart" && find . -type f ! -path './vendor/*' ! -path './core/*' -print) \
   > "$ROOT/.build/.overlay-files"
 
 # --- app version -----------------------------------------------------------
@@ -226,90 +296,20 @@ if ! grep -qx "const String appVersion = '$APP_VERSION';" "$APP_VERSION_FILE" \
 fi
 echo "app version: $APP_VERSION+$APP_BUILD"
 
-# --- Pass 3: translation catalogues ----------------------------------------
-# The renames above leave l10n alone, so the first-run screen and the lock,
-# startup and error-report strings still call the app by the upstream name.
-# The catalogues get the same brand set as the display names, so every surface
-# a reader meets says the same thing. A catalogue string that carries a URL
-# must keep pointing where it points, so the rename refuses to run while the
-# brand sits inside one instead of quietly rewriting the link.
-if grep -rhi 'mangayomi' "$OUT"/lib/l10n/*.arb | grep -q '://'; then
-  echo "error: a catalogue string carries a URL containing the upstream brand" >&2
-  echo "       rename that string by hand; it must not follow the brand" >&2
-  exit 1
-fi
-# The committed gen-l10n output is renamed with them: the build regenerates it
-# from the catalogues anyway, but analysis and a grep of the tree see this copy.
-find "$OUT/lib/l10n" -type f \( -name "*.arb" -o -name "*.dart" \) -print0 \
-  | xargs -0 sed -i \
-    -e 's/mangayomi/yurireader/g' \
-    -e 's/Mangayomi/YuriReader/g'
-
 # Flutter 3.47 deprecated package:flutter/material.dart in favour of its own
 # package. The tree predates that move, and the SDK this builds with does not,
 # so the import is rewritten once here rather than in every file.
 find "$OUT" -name '*.dart' -print0 | xargs -0 sed -i \
   -e 's|package:flutter/material\.dart|package:material_ui/material_ui.dart|g'
 
-# --- extension compatibility version ---------------------------------------
-# Mangayomi's extension index states the app version each extension needs
-# (appMinVerReq, currently 0.5.0) and fetch_sources_list.dart compares that with
-# the app's own version. The fork carries its own release numbering (0.2.x), so
-# the comparison is false for every extension and the Browse extension list
-# comes out empty while the same repository fills up on upstream. What the
-# extensions are really tested against is the mangayomi version this tree is
-# built from, so the check is pointed at that version instead. The fork's own
-# numbering, and the update check that reads it, are left alone.
-#
-# Runs after the overlay so a fork copy of the file cannot undo it, and fails
-# loudly if upstream reshapes the lines it edits.
-BASE_VERSION="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$SRC/pubspec.yaml" | head -1)"
-if [ -z "$BASE_VERSION" ]; then
-  echo "error: cannot read the mangayomi version from $SRC/pubspec.yaml" >&2
-  exit 1
-fi
-COMPAT_FILE="$OUT/lib/services/fetch_sources_list.dart"
-# Two shapes exist across upstream revisions: an async platform lookup, and a
-# const in lib/utils/app_version.dart. Both end up comparing the extension's
-# stated minimum against the app's own numbering, which the fork renames; point
-# the comparison at the mangayomi version this tree was composed from instead.
-if [ "$(grep -c 'compareVersions(_mangayomiBaseVersion,' "$COMPAT_FILE" || true)" -ge 2 ]; then
-  : # already pointed at the composed version; the const below is refreshed
-elif [ "$(grep -c 'compareVersions(info.version,' "$COMPAT_FILE" || true)" -ge 2 ]; then
-  sed -i \
-    -e "/^import 'package:package_info_plus\/package_info_plus.dart';\$/d" \
-    -e "s|^  final info = await PackageInfo.fromPlatform();\$|  final info = (version: _mangayomiBaseVersion);|" \
-    "$COMPAT_FILE"
-elif [ "$(grep -c 'compareVersions(appVersion,' "$COMPAT_FILE" || true)" -ge 2 ]; then
-  sed -i \
-    -e "/^import 'package:yuri_reader\/utils\/app_version.dart';\$/d" \
-    -e "s/compareVersions(appVersion,/compareVersions(_mangayomiBaseVersion,/g" \
-    "$COMPAT_FILE"
+# --- package rename boundary ------------------------------------------------
+# The app tree must never import the old mangayomi package, and the core tree
+# must keep its own imports; check-renames.sh owns that check.
+CHECK_RENAMES="$ROOT/.scripts/build/check-renames.sh"
+if [ -f "$CHECK_RENAMES" ]; then
+  bash "$CHECK_RENAMES" "$OUT" "$CORE_OUT"
 else
-  echo "error: no known extension version comparison in fetch_sources_list.dart" >&2
-  exit 1
+  echo "warning: $CHECK_RENAMES not found; skipping rename check" >&2
 fi
-# Declared at the end: the const needs no import, and the directives stay first.
-# Re-applying the overlay must not stack a second declaration.
-if grep -q '^const _mangayomiBaseVersion = ' "$COMPAT_FILE"; then
-  sed -i "s|^const _mangayomiBaseVersion = .*\$|const _mangayomiBaseVersion = '$BASE_VERSION';|" \
-    "$COMPAT_FILE"
-else
-  {
-    echo ""
-    echo "/// The mangayomi version this tree is built from. The extension index"
-    echo "/// states the app version each extension needs, and the fork numbers"
-    echo "/// itself on its own scale, which the index knows nothing about, so the"
-    echo "/// compatibility check reads this instead. Set by .scripts/build/compose.sh."
-    echo "const _mangayomiBaseVersion = '$BASE_VERSION';"
-  } >> "$COMPAT_FILE"
-fi
-if ! grep -q "^const _mangayomiBaseVersion = '$BASE_VERSION';\$" "$COMPAT_FILE" \
-  || grep -q "PackageInfo.fromPlatform" "$COMPAT_FILE" \
-  || [ "$(grep -c 'compareVersions(_mangayomiBaseVersion,\|compareVersions(info.version,' "$COMPAT_FILE")" -lt 2 ]; then
-  echo "error: the extension compatibility patch no longer applies to fetch_sources_list.dart" >&2
-  exit 1
-fi
-echo "extension compatibility version: $BASE_VERSION"
 
 echo "composed: $OUT"
