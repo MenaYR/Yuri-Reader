@@ -114,8 +114,29 @@ dependencies:
   cupertino_ui: ^1.0.2
   image: ^4.10.1
   flutter_foreground_task: ^9.2.2
+  # This manifest is only valid inside the composed tree, where core is a sibling.
+  mangayomi_core:
+    path: ../core
 
 dependency_overrides:
+  # The package asks for the bridge builder from a tag; locally it is the
+  # folder next to this file, so a Rust change is immediately visible.
+  rust_lib_yuri_reader:
+    path: rust_builder
+  # The umbrella package still asks for the published platform implementations,
+  # so the fixes made in our copy (Windows compiler warnings, macOS WebKit and
+  # Security API deprecations) would never be compiled. Both point at the same
+  # fork commit as the umbrella pin.
+  flutter_inappwebview_windows:
+    git:
+      url: https://github.com/mangayomi-forked/flutter_inappwebview.git
+      path: flutter_inappwebview_windows
+      ref: 2a37fb2dc
+  flutter_inappwebview_macos:
+    git:
+      url: https://github.com/mangayomi-forked/flutter_inappwebview.git
+      path: flutter_inappwebview_macos
+      ref: 2a37fb2dc
   protobuf: ^5.0.0
   # The published Linux side aborts the process when no ALSA mixer exists: it
   # throws from GTK plugin instance init, and the throw escapes because several
