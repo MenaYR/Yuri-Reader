@@ -64,6 +64,7 @@ import 'package:mangayomi_core/services/secure_screen.dart';
 import 'package:mangayomi_core/utils/app_lock.dart';
 import 'package:yuri_reader/modules/more/settings/security/app_lock_screen.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
+import 'package:yuri_reader/services/manga_repository_hooks_impl.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
@@ -171,6 +172,7 @@ void main(List<String> args) async {
         AppLogger.log('DB init failed: $e\n$st', logLevel: LogLevel.error);
         startupError = e;
       }
+      registerAppMangaRepositoryHooks();
       // The background work notification's buttons reach the app through
       // this port.
       if (Platform.isAndroid) FlutterForegroundTask.initCommunicationPort();
