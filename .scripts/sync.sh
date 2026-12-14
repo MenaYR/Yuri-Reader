@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# sync.sh - make .build/app and .build/core match the overlay and the pins.
+# sync.sh - make .build/app match the overlay and the pins.
 #
-# Called by entry.sh before any Flutter command that needs the trees. It is a
+# Called by entry.sh before any Flutter command that needs the tree. It is a
 # no-op when nothing changed, which is what keeps repeated `run` calls
-# incremental: composing wipes the trees, and that would throw away .dart_tool
+# incremental: composing wipes the tree, and that would throw away .dart_tool
 # and the cargokit (Rust) cache every time.
 #
 # The app tree is .build/app unless YR_BUILD_DIR names another one (concurrent
-# builds); the core tree is always its sibling named core.
+# builds). The core package is nested inside it at packages/mangayomi_core.
 #
 # Usage: sync.sh [linux|windows|macos|android]
 set -euo pipefail
@@ -16,28 +16,39 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # A concurrent build passes its own tree; the stamp lives inside it so each
 # tree tracks its own state instead of sharing one.
 OUT="${YR_BUILD_DIR:-$ROOT/.build/app}"
-CORE_OUT="$(dirname "$OUT")/core"
+CORE_OUT="$OUT/packages/mangayomi_core"
 STAMP="$OUT/.stamp"
-CORE_STATE="$ROOT/.build/core.state"
 TARGET="${1:-linux}"
 SRC="$ROOT/dart/vendor/mangayomi"
 
 mkdir -p "$ROOT/.build" "$(dirname "$OUT")"
 
-# Read the submodule HEAD from its gitdir without invoking git when possible,
+# Ensure the fork submodule and its nested core submodule are checked out.
+if [ ! -f "$SRC/pubspec.yaml" ]; then
+  git -C "$ROOT" submodule update --init --recursive
+fi
+if [ ! -f "$SRC/packages/mangayomi_core/pubspec.yaml" ]; then
+  git -C "$SRC" submodule update --init --recursive
+fi
+
+# Read a submodule HEAD from its gitdir without invoking git when possible,
 # so an unchanged sync really is git-free.
 submodule_head() {
-  local gitfile="$SRC/.git" gd dir head ref
+  local path="$1" gitfile="$1/.git" gd dir head ref sha
   if [ -f "$gitfile" ]; then
     gd="$(sed -n 's/^gitdir: //p' "$gitfile")"
     if [ -n "$gd" ]; then
-      dir="$(realpath -m "$SRC/$gd" 2>/dev/null || true)"
+      dir="$(realpath -m "$path/$gd" 2>/dev/null || true)"
       if [ -n "$dir" ] && [ -f "$dir/HEAD" ]; then
         head="$(cat "$dir/HEAD")"
         case "$head" in
           ref:\ *)
             ref="${head#ref: }"
-            if [ -f "$dir/$ref" ]; then cat "$dir/$ref"; return 0; fi ;;
+            if [ -f "$dir/$ref" ]; then cat "$dir/$ref"; return 0; fi
+            if [ -f "$dir/packed-refs" ]; then
+              sha="$(awk -v r="$ref" '$2==r {print $1; exit}' "$dir/packed-refs")"
+              if [ -n "$sha" ]; then printf '%s\n' "$sha"; return 0; fi
+            fi ;;
           *) printf '%s\n' "$head"; return 0 ;;
         esac
       fi
@@ -47,18 +58,20 @@ submodule_head() {
     case "$head" in
       ref:\ *)
         ref="${head#ref: }"
-        if [ -f "$gitfile/$ref" ]; then cat "$gitfile/$ref"; return 0; fi ;;
+        if [ -f "$gitfile/$ref" ]; then cat "$gitfile/$ref"; return 0; fi
+        if [ -f "$gitfile/packed-refs" ]; then
+          sha="$(awk -v r="$ref" '$2==r {print $1; exit}' "$gitfile/packed-refs")"
+          if [ -n "$sha" ]; then printf '%s\n' "$sha"; return 0; fi
+        fi ;;
       *) printf '%s\n' "$head"; return 0 ;;
     esac
   fi
-  git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown
+  git -C "$path" rev-parse HEAD 2>/dev/null || echo unknown
 }
 
-pin="$(submodule_head)"
-
-# The core pin comes from the fork's own manifest: mangayomi_core git ref.
-core_pin="$("$ROOT/.scripts/build/core.sh" pin)"
-read -r core_ref core_url <<< "$core_pin"
+pin="$(submodule_head "$SRC")"
+# The nested tree is copied from the fork's own submodule checkout.
+core_sha="$(submodule_head "$SRC/packages/mangayomi_core")"
 
 # Hash the compose scripts and the whole overlay (including dart/core) so an
 # edit or a removal is noticed without mtimes and without git.
@@ -77,52 +90,31 @@ overlay_hash="$(
 )"
 
 stamp_pin=""
-stamp_core_ref=""
 stamp_core_sha=""
 stamp_scripts=""
 stamp_overlay=""
 if [ -f "$STAMP" ]; then
   stamp_pin="$(sed -n 1p "$STAMP")"
-  stamp_core_ref="$(awk '$1=="core"{print $2}' "$STAMP")"
-  stamp_core_sha="$(awk '$1=="core"{print $3}' "$STAMP")"
+  stamp_core_sha="$(awk '$1=="core"{print $2}' "$STAMP")"
   stamp_scripts="$(awk '$1=="scripts"{print $2}' "$STAMP")"
   stamp_overlay="$(awk '$1=="overlay"{print $2}' "$STAMP")"
-fi
-
-state_ref=""
-state_sha=""
-if [ -f "$CORE_STATE" ]; then
-  state_ref="$(awk '$1=="ref"{print $2}' "$CORE_STATE")"
-  state_sha="$(awk '$1=="sha"{print $2}' "$CORE_STATE")"
 fi
 
 up_to_date=0
 if [ -f "$STAMP" ] && [ -f "$OUT/pubspec.yaml" ] && [ -f "$CORE_OUT/pubspec.yaml" ] \
     && [ "$stamp_pin" = "$pin" ] \
-    && [ "$stamp_core_ref" = "$core_ref" ] && [ -n "$stamp_core_sha" ] \
-    && [ "$state_ref" = "$core_ref" ] && [ "$state_sha" = "$stamp_core_sha" ] \
+    && [ -n "$core_sha" ] && [ "$core_sha" != "unknown" ] \
+    && [ "$stamp_core_sha" = "$core_sha" ] \
     && [ "$stamp_scripts" = "$scripts_hash" ] \
     && [ "$stamp_overlay" = "$overlay_hash" ]; then
   up_to_date=1
-  echo "sync: tree up to date ($pin, core $core_ref ${stamp_core_sha:0:12})"
+  echo "sync: tree up to date ($pin, core ${stamp_core_sha:0:12})"
 fi
 
 if [ "$up_to_date" = 0 ]; then
-  # Resolve the core SHA when the manifest ref changed or the recorded state
-  # does not match it; otherwise reuse .build/core.state.
-  core_sha=""
-  if [ -n "$state_sha" ] && [ "$state_ref" = "$core_ref" ]; then
-    core_sha="$state_sha"
-  else
-    resolved="$("$ROOT/.scripts/build/core.sh" resolve)"
-    read -r resolved_ref core_sha <<< "$resolved"
-    core_ref="$resolved_ref"
-  fi
-
   full=0
   if [ ! -f "$STAMP" ] || [ ! -f "$OUT/pubspec.yaml" ] || [ ! -f "$CORE_OUT/pubspec.yaml" ] \
       || [ "$stamp_pin" != "$pin" ] \
-      || [ "$stamp_core_ref" != "$core_ref" ] \
       || [ "$stamp_core_sha" != "$core_sha" ] \
       || [ "$stamp_scripts" != "$scripts_hash" ]; then
     full=1
@@ -138,11 +130,11 @@ if [ "$up_to_date" = 0 ]; then
   fi
 
   if [ "$full" = 1 ]; then
-    echo "sync: composing $pin (core $core_ref ${core_sha:0:12})"
-    CORE_REF="$core_ref" CORE_SHA="$core_sha" "$ROOT/.scripts/build/compose.sh" "$OUT"
+    echo "sync: composing $pin (core ${core_sha:0:12})"
+    "$ROOT/.scripts/build/compose.sh" "$OUT"
   else
-    echo "sync: updating overlay ($pin, core $core_ref ${core_sha:0:12})"
-    CORE_REF="$core_ref" CORE_SHA="$core_sha" "$ROOT/.scripts/build/compose.sh" --overlay-only "$OUT"
+    echo "sync: updating overlay ($pin, core ${core_sha:0:12})"
+    "$ROOT/.scripts/build/compose.sh" --overlay-only "$OUT"
   fi
 
   new_app_manifest="$(sha256sum "$OUT/pubspec.yaml" | awk '{print $1}')"
@@ -160,20 +152,17 @@ if [ "$up_to_date" = 0 ]; then
       dart pub get --directory=rust_builder/cargokit/build_tool
       dart run flutter_launcher_icons
     )
-    (cd "$CORE_OUT" && flutter pub get)
   else
-    # Dependencies only need resolving when the manifest itself changed.
-    if [ "$app_manifest_changed" = 1 ] || [ ! -f "$OUT/pubspec.lock" ]; then
+    # Dependencies only need resolving when a manifest itself changed.
+    if [ "$app_manifest_changed" = 1 ] || [ "$core_manifest_changed" = 1 ] \
+        || [ ! -f "$OUT/pubspec.lock" ]; then
       (cd "$OUT" && flutter pub get)
-    fi
-    if [ "$core_manifest_changed" = 1 ] || [ ! -f "$CORE_OUT/.dart_tool/package_config.json" ]; then
-      (cd "$CORE_OUT" && flutter pub get)
     fi
   fi
 
   {
     printf '%s\n' "$pin"
-    printf 'core %s %s\n' "$core_ref" "$core_sha"
+    printf 'core %s\n' "$core_sha"
     printf 'scripts %s\n' "$scripts_hash"
     printf 'overlay %s\n' "$overlay_hash"
   } > "$STAMP"

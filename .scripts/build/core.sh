@@ -1,160 +1,74 @@
 #!/usr/bin/env bash
-# core.sh - compose the mangayomi_core package tree.
+# core.sh - apply Yuri-Reader's core overlay and transforms to the nested
+# mangayomi_core package inside the composed app tree.
 #
-# The business half of the fork lives in a separate package. Its pin is the
-# mangayomi_core git dependency of the vendored fork manifest. The package tree
-# is rebuilt from the local bare mirror into staging, then swapped into place,
-# so a removed overlay file always exposes the upstream file underneath.
+# The business half of the fork lives in the nested submodule
+# packages/mangayomi_core of dart/vendor/mangayomi. compose.sh copies that tree
+# into <OUT>/packages/mangayomi_core; this script overlays dart/core/ onto it and
+# rewrites the package literals, manifest, catalogues and extension version
+# check the same way the old sibling package did.
 #
 # Usage:
-#   core.sh pin                       print "<ref> <url>" from fork pubspec
-#   core.sh resolve                   resolve ref -> full SHA, write .build/core.state
 #   core.sh compose [--overlay-only] CORE_DIR APP_DIR
 # Env:
-#   SRC=<fork app tree>               default: <repo>/dart/vendor/mangayomi
-#   CORE_REF, CORE_SHA                skip resolution when already known
+#   SRC=<fork app tree>   default: <repo>/dart/vendor/mangayomi
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC="${SRC:-$ROOT/dart/vendor/mangayomi}"
-MIRROR="$ROOT/.build/cache/mangayomi-core.git"
-STATE="$ROOT/.build/core.state"
-
-# Read the mangayomi_core git url/ref from the fork manifest without YAML
-# dependencies. The dependency block is shallow and fixed by the fork.
-read_pin() {
-  python3 - "$SRC/pubspec.yaml" <<'PYEOF'
-import re
-import sys
-
-path = sys.argv[1]
-lines = open(path).read().splitlines()
-url = ref = None
-for i, line in enumerate(lines):
-    if re.match(r'^  mangayomi_core:\s*$', line):
-        for sub in lines[i + 1:]:
-            if not sub.strip() or sub.lstrip().startswith('#'):
-                continue
-            if len(sub) - len(sub.lstrip(' ')) <= 2:
-                break
-            m = re.match(r'^\s+url:\s*(\S+)', sub)
-            if m:
-                url = m.group(1)
-            m = re.match(r'^\s+ref:\s*(\S+)', sub)
-            if m:
-                ref = m.group(1)
-        break
-if not url or not ref:
-    sys.exit("error: mangayomi_core git dependency with url/ref not found in " + path)
-print(f"{ref} {url}")
-PYEOF
-}
-
-resolve_pin() {
-  local ref url state_ref state_sha sha resolved
-  read -r ref url < <(read_pin)
-  mkdir -p "$(dirname "$MIRROR")" "$ROOT/.build"
-  if [ ! -d "$MIRROR" ]; then
-    echo "core: cloning $url" >&2
-    git clone --bare "$url" "$MIRROR" >&2
-  fi
-  state_ref=""
-  state_sha=""
-  if [ -f "$STATE" ]; then
-    state_ref="$(awk '$1=="ref"{print $2}' "$STATE")"
-    state_sha="$(awk '$1=="sha"{print $2}' "$STATE")"
-  fi
-  sha=""
-  # Reuse the recorded SHA if the ref still matches and the object is local.
-  # The mirror is only asked to fetch when the object is missing.
-  if [ -n "$state_ref" ] && [ "$state_ref" = "$ref" ] && [ -n "$state_sha" ] \
-      && git -C "$MIRROR" cat-file -e "${state_sha}^{commit}" 2>/dev/null; then
-    sha="$state_sha"
-  fi
-  if [ -z "$sha" ] && git -C "$MIRROR" rev-parse --verify --quiet "${ref}^{commit}" >/dev/null 2>&1; then
-    sha="$(git -C "$MIRROR" rev-parse --verify "${ref}^{commit}")"
-  fi
-  if [ -z "$sha" ]; then
-    echo "core: fetching $ref from $url" >&2
-    git -C "$MIRROR" fetch --tags --force "$url" \
-      '+refs/tags/*:refs/tags/*' '+refs/heads/*:refs/heads/*' >&2 || true
-    if git -C "$MIRROR" rev-parse --verify --quiet "${ref}^{commit}" >/dev/null 2>&1; then
-      sha="$(git -C "$MIRROR" rev-parse --verify "${ref}^{commit}")"
-    elif [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
-      git -C "$MIRROR" fetch "$url" "$ref" >&2
-      sha="$(git -C "$MIRROR" rev-parse --verify "${ref}^{commit}")"
-    fi
-  fi
-  if [ -z "$sha" ]; then
-    echo "error: cannot resolve core ref '$ref' in $MIRROR" >&2
-    exit 1
-  fi
-  resolved="$(mktemp "${STATE}.XXXXXX")"
-  printf 'ref %s\nsha %s\n' "$ref" "$sha" > "$resolved"
-  if [ ! -f "$STATE" ] || ! cmp -s "$resolved" "$STATE"; then
-    mv "$resolved" "$STATE"
-  else
-    rm -f "$resolved"
-  fi
-  printf '%s %s\n' "$ref" "$sha"
-}
+CORE_OVERLAY="$ROOT/dart/core"
+OVERLAY_LIST="$ROOT/.build/.overlay-core-files"
 
 compose_core() {
   local overlay_only="$1" core_dir="$2" app_dir="$3"
-  local stage old sha ref app_base
+  local src_core="$SRC/packages/mangayomi_core"
+  local app_rel="../.."
 
-  if [ -e "$ROOT/dart/core/pubspec.yaml" ]; then
+  if [ -e "$CORE_OVERLAY/pubspec.yaml" ]; then
     echo "error: dart/core/pubspec.yaml is not allowed; the core manifest comes from the core package" >&2
     exit 1
   fi
-
-  if [ -n "${CORE_SHA:-}" ]; then
-    ref="${CORE_REF:-}"
-    sha="$CORE_SHA"
-  else
-    read -r ref sha < <(resolve_pin)
-  fi
-  if [ -z "$sha" ]; then
-    echo "error: core SHA not resolved" >&2
+  if [ ! -f "$core_dir/pubspec.yaml" ]; then
+    echo "error: nested mangayomi_core tree not found at $core_dir" >&2
+    echo "       run: git submodule update --init --recursive" >&2
     exit 1
   fi
-  if [ ! -d "$MIRROR" ] || ! git -C "$MIRROR" cat-file -e "${sha}^{commit}" 2>/dev/null; then
-    read -r ref sha < <(resolve_pin)
-  fi
 
-  mkdir -p "$(dirname "$core_dir")"
-  stage="${core_dir}.staging.$$"
-  old="${core_dir}.old.$$"
-  cleanup() { rm -rf "$stage" "$old"; }
-  trap cleanup EXIT
-  rm -rf "$stage" "$old"
-  mkdir -p "$stage"
-
-  git -C "$MIRROR" archive "$sha" | tar -x -C "$stage"
-  if [ ! -f "$stage/pubspec.yaml" ]; then
-    echo "error: core archive $sha has no pubspec.yaml" >&2
-    exit 1
+  # On an overlay-only pass, a file dart/core/ used to provide but no longer
+  # does must fall back to the fork's copy (with the core transforms applied
+  # below), or disappear when the fork does not ship it.
+  if [ "$overlay_only" = 1 ] && [ -f "$OVERLAY_LIST" ]; then
+    while IFS= read -r rel; do
+      [ -n "$rel" ] || continue
+      [ -e "$CORE_OVERLAY/$rel" ] && continue
+      rm -f "$core_dir/$rel"
+      if [ -f "$src_core/$rel" ]; then
+        mkdir -p "$(dirname "$core_dir/$rel")"
+        cp -a "$src_core/$rel" "$core_dir/$rel"
+      fi
+    done < "$OVERLAY_LIST"
   fi
 
   # --- core overlay --------------------------------------------------------
-  if [ -d "$ROOT/dart/core" ]; then
-    if [ -e "$ROOT/dart/core/pubspec.yaml" ]; then
-      echo "error: dart/core/pubspec.yaml is not allowed; the core manifest comes from the core package" >&2
-      exit 1
-    fi
-    rsync -a "$ROOT/dart/core/." "$stage/"
+  if [ -d "$CORE_OVERLAY" ]; then
+    rsync -a "$CORE_OVERLAY/." "$core_dir/"
   fi
 
   # --- Dart package literal / rust lib renames -----------------------------
   # Core keeps its own package:mangayomi_core imports; only the extension API
   # literals (which published extensions still spell package:mangayomi/) move
-  # to the core package name.
-  find "$stage" -name '*.dart' -print0 | xargs -0 sed -i \
+  # to the core package name. The extension-loader argument is itself that
+  # literal, so protect it from the blanket rewrite across overlay-only passes.
+  find "$core_dir" -name '*.dart' -print0 | xargs -0 sed -i \
+    -e "s|\.replaceAll('package:mangayomi/', 'package:mangayomi_core/')|__YR_EXT_LOADER_LINE__|g" \
     -e 's|package:mangayomi/|package:mangayomi_core/|g' \
-    -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g'
+    -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
+    -e "s|__YR_EXT_LOADER_LINE__|.replaceAll('package:mangayomi/', 'package:mangayomi_core/')|g"
 
   local rust_files
-  rust_files="$(grep -rIl 'rust_lib_mangayomi' "$stage" 2>/dev/null || true)"
+  rust_files="$(grep -rIl \
+    --exclude-dir=.git --exclude-dir=.dart_tool --exclude-dir=build \
+    'rust_lib_mangayomi' "$core_dir" 2>/dev/null || true)"
   if [ -n "$rust_files" ]; then
     while IFS= read -r f; do
       [ -n "$f" ] || continue
@@ -163,16 +77,16 @@ compose_core() {
   fi
 
   # --- core manifest rewrite ------------------------------------------------
-  # The core tree is a sibling of the composed app tree, so its rust bridge
-  # dependency points at ../<app>/rust_builder, and any relative path override
-  # is rebased the same way. Git overrides stay valid from anywhere.
-  app_base="$(basename "$app_dir")"
-  python3 - "$stage/pubspec.yaml" "$app_base" <<'PYEOF'
+  # The core package lives at <app>/packages/mangayomi_core, so the app root is
+  # two levels up: the rust bridge dependency points at ../../rust_builder, and
+  # any app-root-relative path override is rebased the same way. Git overrides
+  # stay valid from anywhere.
+  python3 - "$core_dir/pubspec.yaml" "$app_rel" <<'PYEOF'
 import re
 import sys
 
-path, app_base = sys.argv[1], sys.argv[2]
-rel = f"../{app_base}"
+path, app_rel = sys.argv[1], sys.argv[2]
+rel = f"{app_rel}/rust_builder"
 lines = open(path).read().splitlines(keepends=True)
 
 def indent_of(line):
@@ -226,7 +140,7 @@ def deps_handler(key, block):
     if key in ('rust_lib_mangayomi', 'rust_lib_yuri_reader'):
         return [
             "  rust_lib_yuri_reader:\n",
-            f"    path: {rel}/rust_builder\n",
+            f"    path: {rel}\n",
         ]
     return None
 
@@ -234,7 +148,7 @@ def overrides_handler(key, block):
     if key in ('rust_lib_mangayomi', 'rust_lib_yuri_reader'):
         return [
             "  rust_lib_yuri_reader:\n",
-            f"    path: {rel}/rust_builder\n",
+            f"    path: {rel}\n",
         ]
     if key in ('flutter_inappwebview_windows', 'flutter_inappwebview_macos', 'volume_controller'):
         if any(re.match(r'^    git:\s*$', l) for l in block):
@@ -246,7 +160,7 @@ def overrides_handler(key, block):
             if m:
                 p = m.group(1).strip().strip('"\'')
                 if not p.startswith('/') and not p.startswith('../'):
-                    l = f"    path: {rel}/{p}\n"
+                    l = f"    path: {app_rel}/{p}\n"
                     changed = True
             out.append(l)
         return out if changed else None
@@ -256,23 +170,24 @@ rewrite_section('dependencies', deps_handler)
 rewrite_section('dependency_overrides', overrides_handler)
 open(path, 'w').writelines(lines)
 PYEOF
-  if ! grep -q '^name: *mangayomi_core$' "$stage/pubspec.yaml" \
-      || ! grep -q '^  rust_lib_yuri_reader:$' "$stage/pubspec.yaml"; then
+  if ! grep -q '^name: *mangayomi_core$' "$core_dir/pubspec.yaml" \
+      || ! grep -q '^  rust_lib_yuri_reader:$' "$core_dir/pubspec.yaml" \
+      || grep -q 'rust_lib_mangayomi' "$core_dir/pubspec.yaml"; then
     echo "error: core manifest rewrite did not produce the expected manifest" >&2
     exit 1
   fi
 
   # --- l10n brand rewrite ---------------------------------------------------
-  if [ ! -d "$stage/lib/l10n" ]; then
+  if [ ! -d "$core_dir/lib/l10n" ]; then
     echo "error: no lib/l10n in the core tree" >&2
     exit 1
   fi
-  if grep -rhi 'mangayomi' "$stage"/lib/l10n/*.arb | grep -q '://'; then
+  if grep -rhi 'mangayomi' "$core_dir"/lib/l10n/*.arb | grep -q '://'; then
     echo "error: a catalogue string carries a URL containing the upstream brand" >&2
     echo "       rename that string by hand; it must not follow the brand" >&2
     exit 1
   fi
-  find "$stage/lib/l10n" -type f \( -name "*.arb" -o -name "*.dart" \) -print0 \
+  find "$core_dir/lib/l10n" -type f \( -name "*.arb" -o -name "*.dart" \) -print0 \
     | xargs -0 sed -i \
       -e 's/mangayomi_core/__YR_CORE_PKG__/g' \
       -e 's/mangayomi/yurireader/g' \
@@ -280,11 +195,11 @@ PYEOF
       -e 's/__YR_CORE_PKG__/mangayomi_core/g'
 
   # Material import moved to its own package in Flutter 3.47.
-  find "$stage" -name '*.dart' -print0 | xargs -0 sed -i \
+  find "$core_dir" -name '*.dart' -print0 | xargs -0 sed -i \
     -e 's|package:flutter/material\.dart|package:material_ui/material_ui.dart|g'
 
   # --- extension loader -----------------------------------------------------
-  python3 - "$stage/lib/eval/dart/service.dart" <<'PYEOF'
+  python3 - "$core_dir/lib/eval/dart/service.dart" <<'PYEOF'
 import sys
 
 path = sys.argv[1]
@@ -307,7 +222,7 @@ PYEOF
     echo "error: cannot read the mangayomi version from $SRC/pubspec.yaml" >&2
     exit 1
   fi
-  compat_file="$stage/lib/services/fetch_sources_list.dart"
+  compat_file="$core_dir/lib/services/fetch_sources_list.dart"
   if [ "$(grep -c 'compareVersions(_mangayomiBaseVersion,' "$compat_file" || true)" -ge 2 ]; then
     : # already pointed at the composed version; the const below is refreshed
   elif [ "$(grep -c 'compareVersions(info.version,' "$compat_file" || true)" -ge 2 ]; then
@@ -346,33 +261,19 @@ PYEOF
   fi
   echo "extension compatibility version: $base_version"
 
-  # Keep the standalone package config and lock across overlay-only rebuilds.
-  if [ "$overlay_only" = 1 ] && [ -d "$core_dir" ]; then
-    local f
-    for f in .dart_tool pubspec.lock .flutter-plugins .flutter-plugins-dependencies; do
-      if [ -e "$core_dir/$f" ]; then
-        rm -rf "$stage/$f"
-        cp -a "$core_dir/$f" "$stage/$f"
-      fi
-    done
+  # Remember which files the core overlay supplied so a later overlay-only pass
+  # can restore the fork copy for paths it no longer supplies.
+  mkdir -p "$(dirname "$OVERLAY_LIST")"
+  if [ -d "$CORE_OVERLAY" ]; then
+    (cd "$CORE_OVERLAY" && find . -type f -print) > "$OVERLAY_LIST"
+  else
+    : > "$OVERLAY_LIST"
   fi
 
-  if [ -e "$core_dir" ]; then
-    mv "$core_dir" "$old"
-  fi
-  mv "$stage" "$core_dir"
-  rm -rf "$old"
-  trap - EXIT
   echo "composed core: $core_dir"
 }
 
 case "${1:-}" in
-  pin)
-    read_pin
-    ;;
-  resolve)
-    resolve_pin
-    ;;
   compose)
     shift
     overlay_only=0
@@ -385,7 +286,7 @@ case "${1:-}" in
     compose_core "$overlay_only" "$core_dir" "$app_dir"
     ;;
   *)
-    echo "usage: core.sh pin | resolve | compose [--overlay-only] CORE_DIR APP_DIR" >&2
+    echo "usage: core.sh compose [--overlay-only] CORE_DIR APP_DIR" >&2
     exit 2
     ;;
 esac
