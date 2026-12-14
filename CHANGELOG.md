@@ -13,6 +13,13 @@
 - Getting the desktop proxy server downloads and installs again: the address
   that ships inside the app names the repository that publishes its bundles now,
   instead of the one that stopped publishing them
+- The proxy server download keeps its speed while the window is open: only the
+  progress line redraws as the bytes arrive, instead of the whole page, so a
+  download no longer crawls until the window is hidden
+- Searching inside a source no longer shows the same title a dozen times: the
+  titles that share a link are shown once
+- Sources keep working after the proxy server is updated: the converted copy an
+  older server left behind is replaced by the new one instead of being reused
 
 ### [2026-12-13]
 
