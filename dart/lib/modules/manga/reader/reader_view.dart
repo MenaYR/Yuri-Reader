@@ -309,17 +309,6 @@ class _MangaChapterPageGalleryState
   }
 
   void _onFailedToLoadImage(int index, bool failed) {
-    if (failed && kDebugMode && index >= 0 && index < pages.length) {
-      final page = pages[index];
-      debugPrint(
-        '[ReaderLoadTrace] ${DateTime.now().toIso8601String()} '
-        'page-failed displayedChapter=${chapter.id}:${chapter.name} '
-        'pageChapter=${page.chapter?.id}:${page.chapter?.name} '
-        'pageIndex=$index chapterPageIndex=${page.index} '
-        'chapterUrl=${page.chapter?.url} imageUrl=${page.pageUrl?.url} '
-        'localPath=${page.localImagePath ?? page.resolvedFilePath}',
-      );
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final current = Set<int>.from(_failedPageIndexes.value);
       final bool changed = failed ? current.add(index) : current.remove(index);
@@ -1423,9 +1412,7 @@ class _MangaChapterPageGalleryState
           _isLastPageTransition = true;
         });
       }
-    } catch (error) {
-      debugPrint('[Reader] could not add the last-chapter page: $error');
-    }
+    } catch (_) {}
   }
 
   void _preloadNextChapter(GetChapterPagesModel chapterData, Chapter chap) {
@@ -1441,9 +1428,7 @@ class _MangaChapterPageGalleryState
           setState(() {});
         }
       });
-    } catch (error) {
-      debugPrint('[Reader] could not append the next chapter: $error');
-    }
+    } catch (_) {}
   }
 
   // bidirectional proactive chapter preloading ──
@@ -1790,13 +1775,6 @@ class _MangaChapterPageGalleryState
     if (_currentPageDisplayIndex.value != idx) {
       _currentPageDisplayIndex.value = idx;
       _updateHasCurrentError();
-      if (kDebugMode) {
-        debugPrint(
-          '[ReaderPage] ${DateTime.now().toIso8601String()} '
-          'page=$idx of ${pages.length} '
-          'chapterIsRead=${chapter.isRead}',
-        );
-      }
       _readerController.setPageIndex(idx, false, _chapterUrlModel.pageUrls);
       ref.read(currentIndexProvider(chapter).notifier).setCurrentIndex(idx);
     }

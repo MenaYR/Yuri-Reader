@@ -349,9 +349,7 @@ class _DownloadFileScreenState extends ConsumerState<DownloadFileScreen> {
             if (_isDownloading) {
               try {
                 await _subscription?.cancel();
-              } catch (error) {
-                debugPrint('[About] could not cancel the download stream: $error');
-              }
+              } catch (_) {}
             }
             if (context.mounted) {
               Navigator.pop(context);
