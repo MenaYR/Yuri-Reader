@@ -5,15 +5,17 @@
 #
 # Checks:
 #   1. app pubspec name is yuri_reader, core pubspec name is mangayomi_core.
-#      The app depends on mangayomi_core by path ../core (never git).
+#      The app depends on mangayomi_core by a local path pointing at the
+#      supplied core directory (never git).
 #      The core depends on the Rust plugin as rust_lib_yuri_reader by local path.
 #   2. No Dart source in either tree contains package:mangayomi/ except the
-#      intentional literal package:mangayomi/bridge_lib.dart inside
-#      lib/eval/dart/service.dart (in either tree). No file in either tree
-#      contains package:yuri_reader_core.
+#      intentional extension-API literals inside lib/eval/dart/service.dart
+#      (in either tree). No file in either tree contains package:yuri_reader_core.
 #   3. Core Dart sources never import package:mangayomi/ or package:yuri_reader/.
 #   4. Every package:yuri_reader/ import resolves under app lib/, and every
 #      package:mangayomi_core/ import resolves under core lib/, as a .dart file.
+#      The extension API literal bridge_lib.dart has no real file and is allowed
+#      to remain unresolved in both trees.
 #
 # Generated directories (.git, .dart_tool, build, .gradle, Pods, DerivedData,
 # ephemeral) are not source and are skipped. Dart directive URIs that cannot be
@@ -79,8 +81,27 @@ def display(path, root):
 
 
 def iter_files(root):
+    exclude = None
+    for other in (app, core):
+        if other != root:
+            try:
+                if other.is_relative_to(root):
+                    exclude = other
+                    break
+            except AttributeError:
+                if str(other).startswith(str(root) + os.sep):
+                    exclude = other
+                    break
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in EXCLUDE_DIRS)
+        if exclude is not None:
+            dirnames[:] = [
+                d
+                for d in dirnames
+                if d not in EXCLUDE_DIRS and (Path(dirpath) / d).resolve() != exclude
+            ]
+        else:
+            dirnames[:] = [d for d in dirnames if d not in EXCLUDE_DIRS]
+        dirnames.sort()
         for filename in sorted(filenames):
             yield Path(dirpath) / filename
 
@@ -213,13 +234,18 @@ def check_manifests():
     app_deps = parse_entries(app_sections.get("dependencies", []))
     if "mangayomi_core" not in app_deps:
         add_violation(
-            "app manifest does not declare dependency 'mangayomi_core' with path '../core'"
+            "app manifest does not declare dependency 'mangayomi_core' with a local path"
         )
     else:
         em = entry_map(app_deps["mangayomi_core"])
-        if em.get("path") != "../core":
+        dep_path = em.get("path")
+        if not dep_path:
             add_violation(
-                "app manifest dependency 'mangayomi_core' must use path '../core'"
+                "app manifest dependency 'mangayomi_core' must use a local path pointing to the core directory"
+            )
+        elif (app / dep_path).resolve() != core:
+            add_violation(
+                f"app manifest dependency 'mangayomi_core' path '{dep_path}' must resolve to supplied core directory"
             )
         if "git" in em:
             add_violation("app manifest dependency 'mangayomi_core' must not use git")
@@ -232,10 +258,12 @@ def check_manifests():
                 add_violation(
                     f"app manifest {section} declares 'mangayomi_core' as a git dependency"
                 )
-            if section != "dependencies" and em.get("path") not in (None, "../core"):
-                add_violation(
-                    f"app manifest {section} overrides 'mangayomi_core' with non-'../core' path"
-                )
+            if section != "dependencies":
+                override_path = em.get("path")
+                if override_path is not None and (app / override_path).resolve() != core:
+                    add_violation(
+                        f"app manifest {section} overrides 'mangayomi_core' with a path not pointing to the core directory"
+                    )
 
     core_sections_all = ("dependencies", "dependency_overrides", "dev_dependencies")
     for section in core_sections_all:
@@ -273,7 +301,10 @@ def check_manifests():
 
 def check_old_package_literals():
     token = "package:mangayomi/"
-    allowed_literal = "package:mangayomi/bridge_lib.dart"
+    allowed_literals = (
+        "package:mangayomi/bridge_lib.dart",
+        "package:mangayomi/",
+    )
     for root in (app, core):
         for path in iter_files(root):
             if path.suffix != ".dart":
@@ -285,7 +316,11 @@ def check_old_package_literals():
             for lineno, line in enumerate(text.splitlines(), 1):
                 check_line = line
                 if allowed:
-                    check_line = check_line.replace(allowed_literal, "")
+                    for literal in allowed_literals:
+                        for quote in ("'", '"'):
+                            check_line = check_line.replace(
+                                f"{quote}{literal}{quote}", ""
+                            )
                 if token in check_line:
                     add_violation(
                         f"{display(path, root)}:{lineno}: forbidden '{token}' occurrence"
@@ -378,6 +413,11 @@ def check_directives():
 
 def check_package_uri(shown, target_root, package, lineno, uri):
     rest = uri.split("/", 1)[1]
+    if rest == "bridge_lib.dart":
+        skips.append(
+            f"skip: {shown}:{lineno}: intentional extension API literal '{uri}'"
+        )
+        return
     if any(ch in rest for ch in ("$", "{", "}", "*", "\\")) or not rest:
         skips.append(
             f"skip: {shown}:{lineno}: cannot resolve dynamic package URI '{uri}'"
