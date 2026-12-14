@@ -38,6 +38,11 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
   bool _isDownloading = false;
   bool _jreExists = false;
   bool _serverExists = false;
+  // Progress is published through a notifier so a download tick repaints only
+  // the progress widget, never the whole screen.
+  final ValueNotifier<_DownloadProgress> _downloadProgress = ValueNotifier(
+    const _DownloadProgress(received: 0, total: 0),
+  );
   int _totalBytes = 0;
   int _receivedBytes = 0;
   String _selectedInstallDirectory = '';
@@ -58,6 +63,15 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
       unawaited(_refreshRuntimeStatus());
     });
   }
+
+  @override
+  void dispose() {
+    _downloadProgress.dispose();
+    super.dispose();
+  }
+
+  static const int _progressByteStep = 4 * 1024 * 1024;
+  static const Duration _progressTimeStep = Duration(milliseconds: 250);
 
   bool get _requiresJre => !Platform.isIOS;
 
@@ -189,15 +203,10 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
               ),
               if (_isDownloading) ...[
                 const SizedBox(height: 16),
-                LinearProgressIndicator(
-                  value: _totalBytes > 0 ? _receivedBytes / _totalBytes : null,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _totalBytes > 0
-                      ? '${(_receivedBytes / 1048576).toStringAsFixed(2)}/${(_totalBytes / 1048576).toStringAsFixed(2)} MB'
-                      : l10n.preparing_download,
-                  style: TextStyle(color: context.secondaryColor),
+                _DownloadProgressView(
+                  progress: _downloadProgress,
+                  textColor: context.secondaryColor,
+                  preparingLabel: l10n.preparing_download,
                 ),
               ],
               const SizedBox(height: 24),
@@ -475,7 +484,8 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
     final l10n = l10nLocalizations(context)!;
     final release = _validateDownloadAction(l10n);
     if (release == null) return;
-    _setDownloadState(isDownloading: true, receivedBytes: 0, totalBytes: 0);
+    _resetDownloadProgress();
+    _setDownloadState(isDownloading: true);
     final tempDir = await Directory.systemTemp.createTemp('extension-server-');
     final bundleZip = File(path.join(tempDir.path, release.assetName));
     final wasInstalled = _isInstalled;
@@ -648,21 +658,25 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
     });
   }
 
-  void _setDownloadState({
-    required bool isDownloading,
-    int? receivedBytes,
-    int? totalBytes,
-  }) {
+  void _setDownloadState({required bool isDownloading}) {
     if (!mounted) return;
     setState(() {
       _isDownloading = isDownloading;
-      if (receivedBytes != null) {
-        _receivedBytes = receivedBytes;
-      }
-      if (totalBytes != null) {
-        _totalBytes = totalBytes;
-      }
     });
+  }
+
+  void _resetDownloadProgress() {
+    _receivedBytes = 0;
+    _totalBytes = 0;
+    _publishDownloadProgress();
+  }
+
+  void _publishDownloadProgress() {
+    if (!mounted) return;
+    _downloadProgress.value = _DownloadProgress(
+      received: _receivedBytes,
+      total: _totalBytes,
+    );
   }
 
   _ConfiguredPaths _readConfiguredPaths() {
@@ -796,9 +810,7 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
 
   void _updateTotalBytes(int totalBytes) {
     _totalBytes = totalBytes;
-    if (mounted) {
-      setState(() {});
-    }
+    _publishDownloadProgress();
   }
 
   Future<void> _writeBundleToFile(
@@ -806,19 +818,25 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
     File bundleZip,
   ) async {
     final sink = bundleZip.openWrite();
+    final stopwatch = Stopwatch()..start();
+    var lastReportedAt = Duration.zero;
+    var lastReportedBytes = 0;
     await for (final chunk in response.stream) {
       sink.add(chunk);
-      _incrementReceivedBytes(chunk.length);
+      _receivedBytes += chunk.length;
+      final elapsed = stopwatch.elapsed;
+      // Bound the tick rate so progress updates cannot starve the download,
+      // even though a tick now only repaints the small progress widget.
+      if (_receivedBytes - lastReportedBytes >= _progressByteStep ||
+          elapsed - lastReportedAt >= _progressTimeStep) {
+        lastReportedBytes = _receivedBytes;
+        lastReportedAt = elapsed;
+        _publishDownloadProgress();
+      }
     }
     await sink.flush();
     await sink.close();
-  }
-
-  void _incrementReceivedBytes(int chunkLength) {
-    if (!mounted) return;
-    setState(() {
-      _receivedBytes += chunkLength;
-    });
+    _publishDownloadProgress();
   }
 
   Future<void> _installDownloadedBundle(
@@ -971,6 +989,51 @@ class _ExtensionServerScreenState extends ConsumerState<ExtensionServerScreen> {
     }
     return null;
   }
+}
+
+class _DownloadProgressView extends StatelessWidget {
+  final ValueNotifier<_DownloadProgress> progress;
+  final Color? textColor;
+  final String preparingLabel;
+
+  const _DownloadProgressView({
+    required this.progress,
+    required this.textColor,
+    required this.preparingLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<_DownloadProgress>(
+      valueListenable: progress,
+      builder: (context, value, _) {
+        final total = value.total;
+        final received = value.received;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LinearProgressIndicator(
+              value: total > 0 ? received / total : null,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              total > 0
+                  ? '${(received / 1048576).toStringAsFixed(2)}/${(total / 1048576).toStringAsFixed(2)} MB'
+                  : preparingLabel,
+              style: TextStyle(color: textColor),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _DownloadProgress {
+  final int received;
+  final int total;
+
+  const _DownloadProgress({required this.received, required this.total});
 }
 
 class _ConfiguredPaths {
