@@ -114,9 +114,10 @@ dependencies:
   cupertino_ui: ^1.0.2
   image: ^4.10.1
   flutter_foreground_task: ^9.2.2
-  # This manifest is only valid inside the composed tree, where core is a sibling.
+  # This manifest is only valid inside the composed tree, where core is the
+  # fork's nested submodule.
   mangayomi_core:
-    path: ../core
+    path: packages/mangayomi_core
 
 dependency_overrides:
   # The package asks for the bridge builder from a tag; locally it is the
