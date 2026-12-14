@@ -105,8 +105,9 @@ extension ChapterExtension on Chapter {
   }
 
   /// MAL-Sync's "Start reading?" question, asked when the reader opens rather
-  /// than when a chapter ends: an entry that is not started yet gets one
-  /// chance to enter the list, and a Yes writes status reading (1).
+  /// than when a chapter ends: an entry that is not reading yet - plan to read,
+  /// on hold, dropped, or not on the list at all - gets one chance to enter the
+  /// list, and a Yes writes status reading (1).
   ///
   /// It is asked only when tracking is on for this title and not set to the
   /// manual action. Anything that cannot be read - the settings, the entry -
@@ -145,8 +146,13 @@ extension ChapterExtension on Chapter {
       return;
     }
 
-    // Already started (reading, completed, on hold, dropped, rereading).
-    final started = status != null && status != 0 && status != 5 && status != 7;
+    // malsync's own check: it asks unless the entry is already reading (1) or
+    // rereading (23), so a title at plan to read (6), on hold, dropped or not
+    // on the list at all gets the question. A completed one is left alone - its
+    // answer in malsync is "Start rereading?", which this bar does not offer.
+    final started = status == _statusReading ||
+        status == _statusRereading ||
+        status == _statusCompleted;
     if (started) return;
     final targetUrl = entryUrl ?? matchUrl;
     if (targetUrl == null) return;
@@ -156,18 +162,33 @@ extension ChapterExtension on Chapter {
     );
     if (!ok) return;
     try {
-      await YuriSyncService().entryUpdate(
+      // The address is the entry's own, so the write lands on that entry and
+      // not on one this program keeps for itself.
+      final entry = await YuriSyncService().entryUpdate(
         url: targetUrl,
         type: type,
-        status: 1, // malsync status.Watching, which manga reads as reading
+        status: _statusReading,
       );
       // The panel shows the new status without leaving the reader.
       malsyncSyncTick.value++;
+      // An answer that was not applied must not look like one that was.
+      final applied = (entry['status'] as num?)?.toInt();
+      if (applied != null && applied != _statusReading) {
+        debugPrint('[TrackStart] the entry kept status $applied');
+        showMalSyncFlash('The entry kept its status', error: true);
+      }
     } catch (error) {
       debugPrint('[TrackStart] could not set the status: $error');
       showMalSyncFlash('Could not set the status', error: true);
     }
   }
+
+  /// malsync's own status numbers: watching (reading, for a manga), which this
+  /// answer writes, plus the two states that are already started and a finished
+  /// one, which is not asked either.
+  static const int _statusReading = 1;
+  static const int _statusCompleted = 2;
+  static const int _statusRereading = 23;
 
   /// The match the user picked by hand, stored on the MAL-Sync track row: a
   /// fresh title search can land on a different entry, and then the user's own
@@ -341,8 +362,12 @@ extension ChapterExtension on Chapter {
     final completer = Completer<(bool, int?)>();
     late OverlayEntry entry;
     void finish(bool answer, int? score) {
+      // The answer is recorded before the bar goes: taking it down settles a
+      // bar that is still up as "no", and that fallback would replace the Yes
+      // being given right now with a no, so the write never ran.
+      if (completer.isCompleted) return;
+      completer.complete((answer, score));
       dismissMalSyncConfirm();
-      if (!completer.isCompleted) completer.complete((answer, score));
     }
 
     entry = OverlayEntry(

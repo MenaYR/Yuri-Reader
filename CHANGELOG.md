@@ -9,8 +9,7 @@
   reading, the way the answer says: the bar asked for the answer and then
   settled itself as a no before the answer was read, so the write never ran
 - The question is asked for the titles it is meant for again: a title at plan to
-  read, on hold, dropped or completed is asked, and only one already reading is
-  left alone
+  read, on hold or dropped is asked, and only one already reading is left alone
 - Getting the desktop proxy server downloads and installs again: the button and
   the version list ask the repository that publishes its bundles now, instead of
   the one that stopped publishing them
