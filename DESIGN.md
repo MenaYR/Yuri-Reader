@@ -24,8 +24,9 @@ entry.ps1                      Windows wrapper around entry.sh
 ## JSON-RPC API (app <-> yuri-sync)
 
 - `health.ping` -> `{status, version}`
-- `auth.getUrl` `{provider}` -> the same answer as `auth.begin`, which is the only address this service hands out; `auth.exchange` `{provider, token, refreshToken}` -> `{status}`
 - `auth.begin` `{provider}` -> `{provider, url, port, state}`, or `{provider, error}` for a service this bridge cannot sign in to. `auth.complete` `{provider, callbackUrl, state}` -> `{provider, status, name, picture, error}` - the browser sign-in, owned entirely by the bridge: the service's address, its client id, the address it returns to and the one-time state are decided in the bridge, and so is the token, which it stores and follows by making that service the one the lists are read from. The app only opens the address and listens on the port. AniList signs in this way: its client is confidential, so the address names `response_type=code` and a returned code is exchanged for the token with that client's password, a password a shipped program cannot keep secret; MyAnimeList, Kitsu, Simkl, Shikimori and Mangabaka answer `error` instead, because their sign-in needs a secret or returns to another program's page
+- `auth.logout` `{provider?}` -> `{provider, status}` - one service's own sign-out, leaving every other signed-in service alone
+- `profile.get` `{provider?}` -> `{provider, name, picture, href, error}` - the signed-in account's own name and picture, or `null` for each when nobody is signed in
 - `search.query` `{query, type, provider}` -> `{provider, query, type, results}`
 - `entry.get/update/add/delete` - entry management
 - `entry.list` `{type, status?, provider?}` -> `{provider, type, status, results}` - the tracked list, fetched by malsync's own list classes
