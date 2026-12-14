@@ -1,5 +1,5 @@
-import 'package:yuri_reader/models/settings.dart';
-import 'package:yuri_reader/repositories/settings_repository.dart';
+import 'package:mangayomi_core/models/settings.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'reader_state_provider.g.dart';
 

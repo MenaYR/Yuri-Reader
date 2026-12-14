@@ -1,23 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yuri_reader/eval/model/m_manga.dart';
-import 'package:yuri_reader/eval/model/m_pages.dart';
-import 'package:yuri_reader/repositories/source_repository.dart';
-import 'package:yuri_reader/models/manga.dart';
+import 'package:mangayomi_core/eval/model/m_manga.dart';
+import 'package:mangayomi_core/eval/model/m_pages.dart';
+import 'package:mangayomi_core/repositories/source_repository.dart';
+import 'package:mangayomi_core/models/manga.dart';
 import 'package:yuri_reader/modules/library/widgets/search_text_form_field.dart';
 import 'package:yuri_reader/modules/mass_migration/services/mass_migration_service.dart';
-import 'package:yuri_reader/modules/more/settings/browse/providers/browse_state_provider.dart';
+import 'package:mangayomi_core/modules/more/settings/browse/providers/browse_state_provider.dart';
 import 'package:yuri_reader/modules/widgets/error_state.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/models/source.dart';
-import 'package:yuri_reader/services/get_detail.dart';
-import 'package:yuri_reader/services/search.dart';
-import 'package:yuri_reader/utils/date.dart';
-import 'package:yuri_reader/utils/extensions/build_context_extensions.dart';
-import 'package:yuri_reader/utils/language.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/models/source.dart';
+import 'package:mangayomi_core/services/get_detail.dart';
+import 'package:mangayomi_core/services/search.dart';
+import 'package:mangayomi_core/utils/date.dart';
+import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
+import 'package:mangayomi_core/utils/language.dart';
 import 'package:yuri_reader/modules/widgets/global_search_result_card.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
-import 'package:yuri_reader/utils/platform_utils.dart';
+import 'package:mangayomi_core/utils/platform_utils.dart';
 
 class MigrationScreen extends ConsumerStatefulWidget {
   final Manga manga;

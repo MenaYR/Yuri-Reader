@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:yuri_reader/services/external_browser.dart';
+import 'package:mangayomi_core/services/external_browser.dart';
 
 /// The app's half of a browser sign-in: it opens the address the bridge named
 /// in the browser this app is set to, and waits on the port the bridge named

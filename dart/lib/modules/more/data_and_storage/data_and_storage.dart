@@ -14,14 +14,14 @@ import 'package:yuri_reader/modules/more/data_and_storage/widgets/backup_encrypt
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/rollback_last_change_tile.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/source_management_tiles.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/unified_restore.dart';
-import 'package:yuri_reader/modules/more/settings/downloads/providers/downloads_state_provider.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/services/backup_password_storage.dart';
-import 'package:yuri_reader/utils/extensions/build_context_extensions.dart';
+import 'package:mangayomi_core/modules/more/settings/downloads/providers/downloads_state_provider.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/services/backup_password_storage.dart';
+import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 import 'package:yuri_reader/modules/widgets/tv_escapable_slider.dart';
-import 'package:yuri_reader/providers/storage_provider.dart';
+import 'package:mangayomi_core/providers/storage_provider.dart';
 import 'package:yuri_reader/utils/app_restart.dart';
-import 'package:yuri_reader/utils/platform_utils.dart';
+import 'package:mangayomi_core/utils/platform_utils.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
 class DataAndStorage extends ConsumerWidget {

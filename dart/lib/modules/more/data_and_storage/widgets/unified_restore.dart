@@ -7,21 +7,21 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:yuri_reader/eval/model/m_bridge.dart';
-import 'package:yuri_reader/models/manga.dart';
+import 'package:mangayomi_core/eval/model/m_bridge.dart';
+import 'package:mangayomi_core/models/manga.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/mangayomi_import.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/backup_decoder.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/backup_format.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/pre_import_backup.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/restore.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/rollback_last_change_tile.dart';
-import 'package:yuri_reader/modules/more/settings/sync/providers/sync_providers.dart';
+import 'package:mangayomi_core/modules/more/settings/sync/providers/sync_providers.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/utils/constant.dart';
-import 'package:yuri_reader/utils/error_toast.dart';
-import 'package:yuri_reader/utils/log/logger.dart';
-import 'package:yuri_reader/utils/extensions/build_context_extensions.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/utils/constant.dart';
+import 'package:mangayomi_core/utils/error_toast.dart';
+import 'package:mangayomi_core/utils/log/logger.dart';
+import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 
 /// Whether there's a sync server configured to ask about (regardless of
 /// whether sync is currently on or off) and, if so, whether it's on.

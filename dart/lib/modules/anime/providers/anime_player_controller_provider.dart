@@ -2,17 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
-import 'package:yuri_reader/repositories/chapter_repository.dart';
-import 'package:yuri_reader/repositories/settings_repository.dart';
-import 'package:yuri_reader/repositories/track_repository.dart';
-import 'package:yuri_reader/models/chapter.dart';
+import 'package:mangayomi_core/repositories/chapter_repository.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
+import 'package:mangayomi_core/repositories/track_repository.dart';
+import 'package:mangayomi_core/models/chapter.dart';
 import 'package:yuri_reader/modules/manga/reader/mixins/chapter_controller_mixin.dart';
-import 'package:yuri_reader/utils/extensions/chapter_extensions.dart';
-import 'package:yuri_reader/modules/more/settings/player/providers/player_state_provider.dart';
-import 'package:yuri_reader/services/aniskip.dart';
+import 'package:mangayomi_core/utils/extensions/chapter_extensions.dart';
+import 'package:mangayomi_core/modules/more/settings/player/providers/player_state_provider.dart';
+import 'package:mangayomi_core/services/aniskip.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
-import 'package:yuri_reader/utils/chapter_recognition.dart';
-import 'package:yuri_reader/utils/riverpod.dart';
+import 'package:mangayomi_core/utils/chapter_recognition.dart';
+import 'package:mangayomi_core/utils/riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'anime_player_controller_provider.g.dart';
 

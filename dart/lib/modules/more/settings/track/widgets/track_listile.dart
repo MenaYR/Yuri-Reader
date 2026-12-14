@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/models/track_preference.dart';
-import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
+import 'package:mangayomi_core/models/track.dart';
+import 'package:mangayomi_core/models/track_preference.dart';
+import 'package:mangayomi_core/modules/more/settings/track/providers/track_providers.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
-import 'package:yuri_reader/utils/constant.dart';
+import 'package:mangayomi_core/utils/constant.dart';
 
 class TrackListile extends ConsumerWidget {
   final VoidCallback onTap;

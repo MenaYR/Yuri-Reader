@@ -5,16 +5,16 @@
 // anything destructive.
 import 'package:archive/archive_io.dart';
 import 'package:collection/collection.dart';
-import 'package:yuri_reader/models/category.dart';
-import 'package:yuri_reader/models/chapter.dart';
-import 'package:yuri_reader/models/manga.dart';
-import 'package:yuri_reader/models/source.dart';
+import 'package:mangayomi_core/models/category.dart';
+import 'package:mangayomi_core/models/chapter.dart';
+import 'package:mangayomi_core/models/manga.dart';
+import 'package:mangayomi_core/models/source.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/proto/BackupAniyomi.pb.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/proto/BackupMihon.pb.dart';
-import 'package:yuri_reader/repositories/category_repository.dart';
-import 'package:yuri_reader/repositories/chapter_repository.dart';
-import 'package:yuri_reader/repositories/manga_repository.dart';
-import 'package:yuri_reader/repositories/source_repository.dart';
+import 'package:mangayomi_core/repositories/category_repository.dart';
+import 'package:mangayomi_core/repositories/chapter_repository.dart';
+import 'package:mangayomi_core/repositories/manga_repository.dart';
+import 'package:mangayomi_core/repositories/source_repository.dart';
 import 'package:protobuf/protobuf.dart';
 
 enum BackupType { unknown, mangayomi, mihon, aniyomi, kotatsu, neko }

@@ -2,15 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 import 'package:yuri_reader/main.dart';
-import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/models/track_preference.dart';
+import 'package:mangayomi_core/models/track.dart';
+import 'package:mangayomi_core/models/track_preference.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_screen.dart';
-import 'package:yuri_reader/modules/more/settings/track/providers/track_providers.dart';
+import 'package:mangayomi_core/modules/more/settings/track/providers/track_providers.dart';
 import 'package:yuri_reader/modules/more/settings/track/widgets/track_listile.dart';
 import 'package:yuri_reader/modules/more/widgets/list_tile_widget.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/utils/extensions/build_context_extensions.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 
 class TrackScreen extends ConsumerWidget {
   const TrackScreen({super.key});

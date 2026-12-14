@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:yuri_reader/services/m_extension_server.dart';
+import 'package:mangayomi_core/services/m_extension_server.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 
 /// Asks the user to confirm a restart, then restarts the app so a changed data

@@ -4,20 +4,20 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import 'package:yuri_reader/eval/model/m_bridge.dart';
+import 'package:mangayomi_core/eval/model/m_bridge.dart';
 import 'package:yuri_reader/modules/more/about/providers/check_for_update.dart';
 import 'package:yuri_reader/modules/more/about/providers/download_file_screen.dart';
 import 'package:yuri_reader/modules/more/about/providers/get_package_info.dart';
 import 'package:yuri_reader/modules/more/about/providers/logs_state.dart';
 import 'package:yuri_reader/modules/widgets/progress_center.dart';
 import 'package:go_router/go_router.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
-import 'package:yuri_reader/services/crash_report.dart';
-import 'package:yuri_reader/utils/constant.dart';
-import 'package:yuri_reader/utils/log/logger.dart';
-import 'package:yuri_reader/utils/share.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/services/crash_report.dart';
+import 'package:mangayomi_core/utils/constant.dart';
+import 'package:mangayomi_core/utils/log/logger.dart';
+import 'package:mangayomi_core/utils/share.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:yuri_reader/services/external_browser.dart';
+import 'package:mangayomi_core/services/external_browser.dart';
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
