@@ -5,22 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
-import 'package:yuri_reader/main.dart';
+import 'package:mangayomi_core/database/isar.dart';
 import 'package:mangayomi_core/models/chapter.dart';
 import 'package:mangayomi_core/models/download.dart';
 import 'package:mangayomi_core/models/manga.dart';
-import 'package:yuri_reader/models/sync_report.dart';
 import 'package:mangayomi_core/models/track.dart';
-import 'package:yuri_reader/modules/manga/reader/providers/push_router.dart';
-import 'package:yuri_reader/modules/malsync/malsync_correction.dart';
-import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
-import 'package:yuri_reader/modules/malsync/malsync_panel.dart';
-import 'package:yuri_reader/router/router.dart';
+import 'package:mangayomi_core/utils/extensions/chapter_tracking_hooks.dart';
 import 'package:mangayomi_core/utils/extensions/manga_extensions.dart';
 import 'package:mangayomi_core/modules/more/settings/track/providers/track_providers.dart';
 import 'package:mangayomi_core/providers/storage_provider.dart';
 import 'package:mangayomi_core/services/download_manager/download_isolate_pool.dart';
-import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:mangayomi_core/services/download_manager/m_downloader.dart';
 import 'package:mangayomi_core/utils/chapter_recognition.dart';
 import 'package:mangayomi_core/utils/extensions/string_extensions.dart';
@@ -31,8 +25,10 @@ extension ChapterExtension on Chapter {
     BuildContext context, {
     bool ignoreIsRead = false,
   }) async {
+    final openReader = ChapterTrackingHooks.instance.pushReaderView;
+    if (openReader == null) return;
     if (ignoreIsRead || !isRead!) {
-      await pushMangaReaderView(context: context, chapter: this);
+      await openReader(context, this);
     } else {
       final filteredChaps = manga.value!.getChapterListForReading();
       bool exist = false;
@@ -41,7 +37,7 @@ extension ChapterExtension on Chapter {
           exist = true;
         }
         if (exist && !filteredChap.isRead!) {
-          await pushMangaReaderView(context: context, chapter: filteredChap);
+          await openReader(context, filteredChap);
           break;
         }
       }
@@ -116,10 +112,16 @@ extension ChapterExtension on Chapter {
     final manga = this.manga.value;
     if (manga == null) return;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
+    final hooks = ChapterTrackingHooks.instance;
 
+    final settingsList = hooks.settingsList;
+    if (settingsList == null) {
+      debugPrint('[TrackStart] tracking settings unavailable: no hooks');
+      return;
+    }
     Map<String, dynamic> settings;
     try {
-      settings = await YuriSyncService().settingsList();
+      settings = await settingsList();
     } catch (error) {
       debugPrint('[TrackStart] tracking settings unavailable: $error');
       return;
@@ -127,11 +129,16 @@ extension ChapterExtension on Chapter {
     if (settings['readerTracking'] == false) return;
     if (settings['autoTrackingMode$type'] == 'manual') return;
 
+    final entryFind = hooks.entryFind;
+    if (entryFind == null) {
+      debugPrint('[TrackStart] could not read the entry: no hooks');
+      return;
+    }
     final matchUrl = matchUrlFor(manga);
     int? status;
     String? entryUrl;
     try {
-      final result = await YuriSyncService().entryFind(
+      final result = await entryFind(
         title: manga.name!,
         type: type,
         url: matchUrl,
@@ -162,24 +169,26 @@ extension ChapterExtension on Chapter {
     );
     if (!ok) return;
     try {
+      final entryUpdate = hooks.entryUpdate;
+      if (entryUpdate == null) return;
       // The address is the entry's own, so the write lands on that entry and
       // not on one this program keeps for itself.
-      final entry = await YuriSyncService().entryUpdate(
+      final entry = await entryUpdate(
         url: targetUrl,
         type: type,
         status: _statusReading,
       );
       // The panel shows the new status without leaving the reader.
-      malsyncSyncTick.value++;
+      hooks.refreshPanel?.call();
       // An answer that was not applied must not look like one that was.
       final applied = (entry['status'] as num?)?.toInt();
       if (applied != null && applied != _statusReading) {
         debugPrint('[TrackStart] the entry kept status $applied');
-        showMalSyncFlash('The entry kept its status', error: true);
+        hooks.showFlash?.call('The entry kept its status', error: true);
       }
     } catch (error) {
       debugPrint('[TrackStart] could not set the status: $error');
-      showMalSyncFlash('Could not set the status', error: true);
+      hooks.showFlash?.call('Could not set the status', error: true);
     }
   }
 
@@ -214,9 +223,17 @@ extension ChapterExtension on Chapter {
   Future<void> autoTrackAtShare(dynamic ref) async {
     final manga = this.manga.value;
     if (manga == null) return;
+    final settingsList = ChapterTrackingHooks.instance.settingsList;
+    if (settingsList == null) {
+      // No bridge to ask: keep the old behaviour and let the send path log
+      // whatever it fails on, rather than dropping the update silently here.
+      debugPrint('[TrackUpdate] tracking settings unavailable: no hooks');
+      updateTrackChapterRead(ref);
+      return;
+    }
     Map<String, dynamic> settings;
     try {
-      settings = await YuriSyncService().settingsList();
+      settings = await settingsList();
     } catch (error) {
       // No bridge to ask: keep the old behaviour and let the send path log
       // whatever it fails on, rather than dropping the update silently here.
@@ -300,27 +317,26 @@ extension ChapterExtension on Chapter {
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     int? total;
     List<Map<String, dynamic>> scoreOptions = [];
-    try {
-      final result = await YuriSyncService().entryFind(
-        title: title,
-        type: type,
-        url: matchUrl,
-      );
-      final entry = result['entry'];
-      if (entry is Map) {
-        total = (entry['totalEpisodes'] as num?)?.toInt();
+    final entryFind = ChapterTrackingHooks.instance.entryFind;
+    if (entryFind != null) {
+      try {
+        final result = await entryFind(title: title, type: type, url: matchUrl);
+        final entry = result['entry'];
+        if (entry is Map) {
+          total = (entry['totalEpisodes'] as num?)?.toInt();
+        }
+        final options = result['scoreOptions'];
+        if (options is List) {
+          scoreOptions = options
+              .whereType<Map>()
+              .cast<Map<String, dynamic>>()
+              .toList();
+        }
+      } catch (error) {
+        debugPrint(
+          '[TrackUpdate] could not read the entry before syncing: $error',
+        );
       }
-      final options = result['scoreOptions'];
-      if (options is List) {
-        scoreOptions = options
-            .whereType<Map>()
-            .cast<Map<String, dynamic>>()
-            .toList();
-      }
-    } catch (error) {
-      debugPrint(
-        '[TrackUpdate] could not read the entry before syncing: $error',
-      );
     }
 
     // "Set as completed?" - this is the last chapter/episode. The bar carries
@@ -355,34 +371,9 @@ extension ChapterExtension on Chapter {
     String message, [
     List<Map<String, dynamic>> scoreOptions = const [],
   ]) async {
-    final context = navigatorKey.currentContext;
-    if (context == null || !context.mounted) return (true, null);
-    final overlay = navigatorKey.currentState?.overlay;
-    if (overlay == null) return (true, null);
-    final completer = Completer<(bool, int?)>();
-    late OverlayEntry entry;
-    void finish(bool answer, int? score) {
-      // The answer is recorded before the bar goes: taking it down settles a
-      // bar that is still up as "no", and that fallback would replace the Yes
-      // being given right now with a no, so the write never ran.
-      if (completer.isCompleted) return;
-      completer.complete((answer, score));
-      dismissMalSyncConfirm();
-    }
-
-    entry = OverlayEntry(
-      builder: (context) => MalSyncFlashConfirm(
-        message: message,
-        scoreOptions: scoreOptions,
-        onAnswer: finish,
-      ),
-    );
-    overlay.insert(entry);
-    // Leaving the reader answers "no": the bar must not follow the user out.
-    registerMalSyncConfirm(entry, () {
-      if (!completer.isCompleted) completer.complete((false, null));
-    });
-    return completer.future;
+    final confirm = ChapterTrackingHooks.instance.confirmWithScore;
+    if (confirm == null) return (true, null);
+    return confirm(message, scoreOptions);
   }
 
   static Future<void> _syncViaYuriSync(
@@ -394,6 +385,8 @@ extension ChapterExtension on Chapter {
   }) async {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
+    final trackAuto = ChapterTrackingHooks.instance.trackAuto;
+    if (trackAuto == null) return;
     if (kDebugMode) {
       debugPrint(
         '[MALSyncTrace] ${DateTime.now().toIso8601String()} track.auto start '
@@ -401,7 +394,7 @@ extension ChapterExtension on Chapter {
       );
     }
     try {
-      final result = await YuriSyncService().trackAuto(
+      final result = await trackAuto(
         title: title,
         type: type,
         chapter: type == 'manga' ? chapterNumber : null,
@@ -418,7 +411,7 @@ extension ChapterExtension on Chapter {
       }
       // Re-read the panel so the bumped value shows without the user leaving
       // the page and opening it again.
-      malsyncSyncTick.value++;
+      ChapterTrackingHooks.instance.refreshPanel?.call();
       _showSyncResult(
         result,
         manga: manga,
@@ -440,6 +433,7 @@ extension ChapterExtension on Chapter {
     final url = result['url'] as String?;
     final type = result['type'] == 'anime' ? 'anime' : 'manga';
     final previous = result['previous'];
+    final hooks = ChapterTrackingHooks.instance;
     try {
       if (url == null || url.isEmpty || previous is! Map) {
         throw Exception('the sync did not report what it replaced');
@@ -449,9 +443,17 @@ extension ChapterExtension on Chapter {
       final score = (previous['score'] as num?)?.toInt() ?? 0;
       if (previous['onList'] != true) {
         // The sync added the entry, so undoing it means removing it again.
-        await YuriSyncService().entryDelete(url: url, type: type);
+        final entryDelete = hooks.entryDelete;
+        if (entryDelete == null) {
+          throw Exception('the tracking hooks are not registered');
+        }
+        await entryDelete(url: url, type: type);
       } else {
-        await YuriSyncService().entryUpdate(
+        final entryUpdate = hooks.entryUpdate;
+        if (entryUpdate == null) {
+          throw Exception('the tracking hooks are not registered');
+        }
+        await entryUpdate(
           url: url,
           type: type,
           progress: progress,
@@ -459,14 +461,14 @@ extension ChapterExtension on Chapter {
           score: score,
         );
       }
-      malsyncSyncTick.value++;
+      hooks.refreshPanel?.call();
     } catch (error) {
       debugPrint(
         '[MALSyncTrace] ${DateTime.now().toIso8601String()} undo failed '
         'url=$url error=$error',
       );
       // One line, once: a failed undo must not look like it worked.
-      showMalSyncFlash('Could not undo the sync', error: true);
+      hooks.showFlash?.call('Could not undo the sync', error: true);
     }
   }
 
@@ -479,8 +481,8 @@ extension ChapterExtension on Chapter {
     required bool statusSet,
     required bool scoreSet,
   }) {
-    final context = navigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
+    final hooks = ChapterTrackingHooks.instance;
+    if (hooks.showFlash == null) return;
     final title = manga.name!;
     final type = result['type'] == 'anime' ? 'anime' : 'manga';
     final status = (result['entryStatus'] as num?)?.toInt() ?? 0;
@@ -514,19 +516,15 @@ extension ChapterExtension on Chapter {
         : parts.isEmpty
         ? title
         : '$title\n${parts.join(' | ')}';
-    showMalSyncFlash(
+    hooks.showFlash?.call(
       message,
-      // One line per service the write reached.
-      report: SyncReport.read(result),
+      // The result carries the per-service outcomes; the app builds its report.
+      result: result,
       // A refused write has nothing to undo.
       onUndo: result['status'] == 'stale' ? null : () => _undoSync(result),
       // The correction sheet wants the title the entry belongs to, which is
       // the one the reader has open: the bar carries it into the flow.
-      onWrong: () {
-        final context = navigatorKey.currentContext;
-        if (context == null || !context.mounted) return;
-        unawaited(showMalSyncCorrection(context, manga: manga));
-      },
+      onWrong: () => hooks.showCorrection?.call(manga: manga),
     );
   }
 

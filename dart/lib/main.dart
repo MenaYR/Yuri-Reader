@@ -20,6 +20,7 @@ import 'package:mangayomi_core/models/manga.dart';
 import 'package:mangayomi_core/models/settings.dart';
 import 'package:mangayomi_core/models/source.dart';
 import 'package:mangayomi_core/repositories/custom_button_repository.dart';
+import 'package:yuri_reader/modules/malsync/malsync_chapter_hooks.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/storage_usage.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/mangayomi_import.dart';
@@ -83,6 +84,7 @@ void main(List<String> args) async {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      registerMalSyncChapterHooks();
       if (Platform.isLinux && runWebViewTitleBarWidget(args)) return;
 
       // Cap the decoded image cache so a large library grid can't fill the
