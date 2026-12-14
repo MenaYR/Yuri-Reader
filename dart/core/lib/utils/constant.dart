@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:yuri_reader/models/manga.dart';
-import 'package:yuri_reader/models/track.dart';
-import 'package:yuri_reader/providers/l10n_providers.dart';
+import 'package:mangayomi_core/models/manga.dart';
+import 'package:mangayomi_core/models/track.dart';
+import 'package:mangayomi_core/providers/l10n_providers.dart';
 
 const defaultUserAgent =
     "Mozilla/5.0 (Linux; Android 13; 22081212UG Build/TKQ1.220829.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/114.0.5735.131 Mobile Safari/537.36";

@@ -5,13 +5,13 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http_interceptor/http_interceptor.dart';
-import 'package:yuri_reader/models/video.dart';
-import 'package:yuri_reader/providers/storage_provider.dart';
-import 'package:yuri_reader/repositories/settings_repository.dart';
-import 'package:yuri_reader/services/http/m_client.dart';
-import 'package:yuri_reader/utils/extensions/string_extensions.dart';
-import 'package:yuri_reader/ffi/torrent_server_ffi.dart' as libmtorrentserver_ffi;
-import 'package:yuri_reader/utils/platform_utils.dart';
+import 'package:mangayomi_core/models/video.dart';
+import 'package:mangayomi_core/providers/storage_provider.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
+import 'package:mangayomi_core/services/http/m_client.dart';
+import 'package:mangayomi_core/utils/extensions/string_extensions.dart';
+import 'package:mangayomi_core/ffi/torrent_server_ffi.dart' as libmtorrentserver_ffi;
+import 'package:mangayomi_core/utils/platform_utils.dart';
 
 String _buildQueryString(Map<String, List<String>> parameters) {
   final segments = <String>[];

@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:m_extension_server/m_extension_server.dart';
-import 'package:yuri_reader/modules/more/settings/browse/providers/browse_state_provider.dart';
-import 'package:yuri_reader/repositories/settings_repository.dart';
-import 'package:yuri_reader/utils/platform_utils.dart';
+import 'package:mangayomi_core/modules/more/settings/browse/providers/browse_state_provider.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
+import 'package:mangayomi_core/utils/platform_utils.dart';
 
 class MExtensionServerPlatform {
   static Future<void>? _iosStartOperation;

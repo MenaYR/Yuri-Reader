@@ -2,22 +2,22 @@ import 'dart:convert';
 import 'dart:io'; // For I/O-operations
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
-import 'package:yuri_reader/models/settings.dart';
-import 'package:yuri_reader/modules/library/providers/local_archive.dart';
-import 'package:yuri_reader/modules/library/providers/local_directory_resolver.dart';
-import 'package:yuri_reader/modules/library/providers/local_file_classifier.dart';
-import 'package:yuri_reader/modules/manga/archive_reader/providers/archive_reader_providers.dart';
-import 'package:yuri_reader/src/rust/api/epub.dart';
-import 'package:yuri_reader/utils/extensions/others.dart';
-import 'package:yuri_reader/utils/localized_message.dart';
+import 'package:mangayomi_core/models/settings.dart';
+import 'package:mangayomi_core/modules/library/providers/local_archive.dart';
+import 'package:mangayomi_core/modules/library/providers/local_directory_resolver.dart';
+import 'package:mangayomi_core/modules/library/providers/local_file_classifier.dart';
+import 'package:mangayomi_core/modules/manga/archive_reader/providers/archive_reader_providers.dart';
+import 'package:mangayomi_core/src/rust/api/epub.dart';
+import 'package:mangayomi_core/utils/extensions/others.dart';
+import 'package:mangayomi_core/utils/localized_message.dart';
 import 'package:path/path.dart' as p; // For manipulating file system paths
 import 'package:bot_toast/bot_toast.dart'; // For Exceptions
-import 'package:yuri_reader/models/manga.dart'; // Has Manga model and ItemType enum
-import 'package:yuri_reader/models/chapter.dart'; // Has Chapter model with archivePath
-import 'package:yuri_reader/providers/storage_provider.dart'; // Provides storage directory selection
-import 'package:yuri_reader/repositories/chapter_repository.dart';
-import 'package:yuri_reader/repositories/manga_repository.dart';
-import 'package:yuri_reader/repositories/settings_repository.dart';
+import 'package:mangayomi_core/models/manga.dart'; // Has Manga model and ItemType enum
+import 'package:mangayomi_core/models/chapter.dart'; // Has Chapter model with archivePath
+import 'package:mangayomi_core/providers/storage_provider.dart'; // Provides storage directory selection
+import 'package:mangayomi_core/repositories/chapter_repository.dart';
+import 'package:mangayomi_core/repositories/manga_repository.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart'; // Annotations for code generation
 part 'file_scanner.g.dart';
 

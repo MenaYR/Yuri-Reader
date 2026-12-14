@@ -1,5 +1,5 @@
 import 'package:isar_community/isar.dart';
-import 'package:yuri_reader/models/manga.dart';
+import 'package:mangayomi_core/models/manga.dart';
 part 'track.g.dart';
 
 @collection
