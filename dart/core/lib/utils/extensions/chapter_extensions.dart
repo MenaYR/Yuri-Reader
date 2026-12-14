@@ -21,29 +21,6 @@ import 'package:mangayomi_core/utils/extensions/string_extensions.dart';
 import 'package:path/path.dart' as p;
 
 extension ChapterExtension on Chapter {
-  Future<void> pushToReaderView(
-    BuildContext context, {
-    bool ignoreIsRead = false,
-  }) async {
-    final openReader = ChapterTrackingHooks.instance.pushReaderView;
-    if (openReader == null) return;
-    if (ignoreIsRead || !isRead!) {
-      await openReader(context, this);
-    } else {
-      final filteredChaps = manga.value!.getChapterListForReading();
-      bool exist = false;
-      for (var filteredChap in filteredChaps) {
-        if (filteredChap.toJson().toString() == toJson().toString()) {
-          exist = true;
-        }
-        if (exist && !filteredChap.isRead!) {
-          await openReader(context, filteredChap);
-          break;
-        }
-      }
-    }
-  }
-
   void cancelDownloads(int? downloadId) {
     // Cancel via the Isolate pool (new system)
     DownloadIsolatePool.instance.cancelTask('$id');

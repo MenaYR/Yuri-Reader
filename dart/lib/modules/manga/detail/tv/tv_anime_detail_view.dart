@@ -18,7 +18,7 @@ import 'package:mangayomi_core/repositories/manga_repository.dart';
 import 'package:mangayomi_core/repositories/track_repository.dart';
 import 'package:mangayomi_core/services/discovery/media_lookup_context.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
-import 'package:mangayomi_core/utils/extensions/chapter_extensions.dart';
+import 'package:yuri_reader/modules/manga/reader/providers/push_router.dart';
 import 'package:mangayomi_core/utils/extensions/manga_extensions.dart';
 import 'package:mangayomi_core/utils/extensions/string_extensions.dart';
 import 'package:mangayomi_core/utils/utils.dart';

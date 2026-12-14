@@ -41,7 +41,7 @@ import 'package:mangayomi_core/services/sync_server.dart';
 import 'package:mangayomi_core/services/http/m_client.dart';
 import 'package:mangayomi_core/services/m_extension_server.dart';
 import 'package:mangayomi_core/services/download_manager/m_downloader.dart';
-import 'package:mangayomi_core/src/rust/frb_generated.dart';
+import 'package:mangayomi_core/bridge.dart';
 import 'package:mangayomi_core/utils/discord_rpc.dart';
 import 'package:mangayomi_core/services/crash_native.dart';
 import 'package:mangayomi_core/services/crash_report.dart';
