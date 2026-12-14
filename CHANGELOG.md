@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### [2026-12-15]
+
+#### Fixed
+- A freshly prepared development build no longer fails with a directory error
+  because old build files from the upstream checkout were copied along with the
+  source
+
 ### [2026-12-14]
 
 #### Fixed

@@ -59,7 +59,8 @@ compose_core() {
   # literals (which published extensions still spell package:mangayomi/) move
   # to the core package name. The extension-loader argument is itself that
   # literal, so protect it from the blanket rewrite across overlay-only passes.
-  find "$core_dir" -name '*.dart' -print0 | xargs -0 sed -i \
+  find "$core_dir" -name '*.dart' \
+    ! -path '*/.dart_tool/*' ! -path '*/build/*' -print0 | xargs -0 -r sed -i \
     -e "s|\.replaceAll('package:mangayomi/', 'package:mangayomi_core/')|__YR_EXT_LOADER_LINE__|g" \
     -e 's|package:mangayomi/|package:mangayomi_core/|g' \
     -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
@@ -195,7 +196,8 @@ PYEOF
       -e 's/__YR_CORE_PKG__/mangayomi_core/g'
 
   # Material import moved to its own package in Flutter 3.47.
-  find "$core_dir" -name '*.dart' -print0 | xargs -0 sed -i \
+  find "$core_dir" -name '*.dart' \
+    ! -path '*/.dart_tool/*' ! -path '*/build/*' -print0 | xargs -0 -r sed -i \
     -e 's|package:flutter/material\.dart|package:material_ui/material_ui.dart|g'
 
   # --- extension loader -----------------------------------------------------

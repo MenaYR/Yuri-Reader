@@ -111,7 +111,28 @@ transform_app_file() {
 if [ "$OVERLAY_ONLY" = 0 ]; then
 rm -rf "$OUT"
 mkdir -p "$OUT"
-cp -a "$SRC/." "$OUT/"
+
+# Copy the fork tree, excluding build artifacts and compiler caches. The fork
+# checkout may have been built in place, and copying its .dart_tool/build into
+# the composed tree makes CMake find a cache whose recorded source directory
+# still points at the fork checkout.
+rsync -a \
+  --exclude='.dart_tool/' \
+  --exclude='build/' \
+  --exclude='.flutter-plugins' \
+  --exclude='.flutter-plugins-dependencies' \
+  --exclude='.packages' \
+  --exclude='ephemeral/' \
+  --exclude='.cxx/' \
+  --exclude='.gradle/' \
+  --exclude='.last_build_id' \
+  --exclude='GeneratedPluginRegistrant.*' \
+  --exclude='Generated.xcconfig' \
+  --exclude='flutter_export_environment.sh' \
+  --exclude='local.properties' \
+  --exclude='libisar.*' \
+  --exclude='isar.dll' \
+  "$SRC/" "$OUT/"
 
 # --- Pass 1: Dart files - package + rust lib renames only -------------------
 # The fork renamed imports (package:mangayomi/ -> package:yuri_reader/) and the
