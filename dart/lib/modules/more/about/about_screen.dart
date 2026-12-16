@@ -18,6 +18,7 @@ import 'package:mangayomi_core/utils/log/logger.dart';
 import 'package:mangayomi_core/utils/share.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mangayomi_core/services/external_browser.dart';
+import 'package:mangayomi_core/utils/platform_utils.dart';
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
@@ -33,6 +34,7 @@ class AboutScreen extends ConsumerWidget {
           .watch(getPackageInfoProvider)
           .when(
             data: (data) => SingleChildScrollView(
+              padding: pageInsets(context),
               child: Column(
                 children: [
                   Padding(

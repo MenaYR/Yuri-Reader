@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 import 'package:yuri_reader/main.dart';
+import 'package:mangayomi_core/utils/platform_utils.dart';
 import 'package:mangayomi_core/models/track.dart';
 import 'package:mangayomi_core/models/track_preference.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
@@ -24,6 +25,7 @@ class TrackScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10nLocalizations(context)!.tracking)),
       body: SingleChildScrollView(
+        padding: pageInsets(context),
         child: StreamBuilder(
           stream: isar.trackPreferences.filter().syncIdIsNotNull().watch(
             fireImmediately: true,

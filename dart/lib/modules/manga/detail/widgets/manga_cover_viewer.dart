@@ -11,7 +11,7 @@ import 'package:mangayomi_core/repositories/manga_repository.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 import 'package:mangayomi_core/utils/extensions/others.dart';
 import 'package:mangayomi_core/utils/global_style.dart';
-import 'package:yuri_reader/modules/widgets/manga_cover_actions.dart';
+import 'package:mangayomi_core/utils/manga_cover_actions.dart';
 import 'package:mangayomi_core/utils/share.dart';
 import 'package:path/path.dart' as p;
 import 'package:photo_view/photo_view.dart';

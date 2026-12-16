@@ -21,8 +21,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yuri_reader/main.dart';
+import 'package:mangayomi_core/database/isar.dart';
 import 'package:mangayomi_core/models/chapter.dart';
 import 'package:mangayomi_core/models/settings.dart';
+import 'package:mangayomi_core/repositories/chapter_consolidation.dart';
 import 'package:yuri_reader/modules/anime/widgets/desktop.dart';
 import 'package:yuri_reader/modules/manga/reader/mixins/reader_gestures.dart';
 import 'package:yuri_reader/modules/manga/reader/services/page_navigation_service.dart';
@@ -84,7 +86,9 @@ class MangaReaderView extends ConsumerWidget {
           ErrorState(
             detail: error.toString(),
             onRetry: () async {
-              final chapter = await chapterRepository.findById(chapterId);
+              final chapter = await chapterRepository.findById(
+                resolveChapterAlias(isar, chapterId),
+              );
               if (chapter != null) {
                 await ChapterCache().remove(chapter);
                 ref.invalidate(getChapterPagesProvider(chapter: chapter));

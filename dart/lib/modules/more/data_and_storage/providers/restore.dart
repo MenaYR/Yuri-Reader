@@ -36,7 +36,9 @@ import 'package:mangayomi_core/modules/more/settings/appearance/providers/theme_
 import 'package:mangayomi_core/modules/more/settings/browse/providers/browse_state_provider.dart';
 import 'package:yuri_reader/modules/more/settings/reader/providers/reader_state_provider.dart';
 import 'package:mangayomi_core/modules/more/settings/sync/providers/sync_providers.dart';
+import 'package:mangayomi_core/modules/updates/providers/updates_last_seen_provider.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/providers/show_updates_badge_state_provider.dart';
 import 'package:yuri_reader/router/router.dart';
 import 'package:mangayomi_core/repositories/category_repository.dart';
 import 'package:mangayomi_core/repositories/chapter_repository.dart';
@@ -1283,7 +1285,11 @@ Settings _preserveDeviceLocalSettings(Settings incoming, Settings current) {
     ..localFolders = current.localFolders
     ..namedLocalFolders = current.namedLocalFolders
     ..downloadLocalFolderName = current.downloadLocalFolderName
-    ..askDownloadDestination = current.askDownloadDestination;
+    ..askDownloadDestination = current.askDownloadDestination
+    ..updatesLastSeenAt = current.updatesLastSeenAt
+    ..libraryLastCategoryIdMangas = current.libraryLastCategoryIdMangas
+    ..libraryLastCategoryIdAnime = current.libraryLastCategoryIdAnime
+    ..libraryLastCategoryIdNovel = current.libraryLastCategoryIdNovel;
 }
 
 void _invalidateCommonState(Ref ref) {
@@ -1296,6 +1302,8 @@ void _invalidateCommonState(Ref ref) {
   ref.invalidate(flexSchemeColorStateProvider);
   ref.invalidate(pureBlackDarkModeStateProvider);
   ref.invalidate(floatingNavigationBarStateProvider);
+  ref.invalidate(showUpdatesBadgeStateProvider);
+  ref.invalidate(updatesLastSeenStateProvider);
   ref.invalidate(l10nLocaleStateProvider);
   ref.invalidate(navigationOrderStateProvider);
   ref.invalidate(hideItemsStateProvider);

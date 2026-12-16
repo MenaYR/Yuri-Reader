@@ -42,6 +42,7 @@ class DataAndStorage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.data_and_storage)),
       body: SingleChildScrollView(
+        padding: pageInsets(context),
         child: Column(
           children: [
             ListTile(
