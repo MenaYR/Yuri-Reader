@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 import 'package:mangayomi_core/database/isar.dart';
@@ -11,7 +10,6 @@ import 'package:mangayomi_core/models/download.dart';
 import 'package:mangayomi_core/models/manga.dart';
 import 'package:mangayomi_core/models/track.dart';
 import 'package:mangayomi_core/utils/extensions/chapter_tracking_hooks.dart';
-import 'package:mangayomi_core/utils/extensions/manga_extensions.dart';
 import 'package:mangayomi_core/modules/more/settings/track/providers/track_providers.dart';
 import 'package:mangayomi_core/providers/storage_provider.dart';
 import 'package:mangayomi_core/services/download_manager/download_isolate_pool.dart';

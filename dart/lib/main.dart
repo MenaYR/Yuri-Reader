@@ -13,7 +13,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:isar_community/isar.dart';
+import 'package:mangayomi_core/database/isar.dart';
 import 'package:mangayomi_core/eval/model/m_bridge.dart';
 import 'package:mangayomi_core/models/custom_button.dart';
 import 'package:mangayomi_core/models/manga.dart';
@@ -78,7 +78,6 @@ import 'package:yuri_reader/modules/widgets/memory_overlay.dart';
 import 'package:yuri_reader/modules/widgets/app_ui_scale.dart';
 import 'package:mangayomi_core/modules/more/settings/appearance/providers/app_ui_scale_state_provider.dart';
 
-late Isar isar;
 DiscordRPC? discordRpc;
 WebViewEnvironment? webViewEnvironment;
 String? customDns;

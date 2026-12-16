@@ -9,7 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:mangayomi_core/eval/model/m_bridge.dart';
 import 'package:mangayomi_core/eval/model/source_preference.dart';
-import 'package:yuri_reader/main.dart' show isar;
+import 'package:mangayomi_core/database/isar.dart' show isar;
 import 'package:mangayomi_core/models/category.dart';
 import 'package:mangayomi_core/models/chapter.dart';
 import 'package:mangayomi_core/models/custom_button.dart';

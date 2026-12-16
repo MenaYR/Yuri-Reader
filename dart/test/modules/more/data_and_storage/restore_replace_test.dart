@@ -10,7 +10,7 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi_core/eval/model/source_preference.dart';
 import 'package:mangayomi_core/l10n/app_delegates.dart';
 import 'package:mangayomi_core/l10n/generated/app_localizations.dart';
-import 'package:yuri_reader/main.dart';
+import 'package:mangayomi_core/database/isar.dart';
 import 'package:mangayomi_core/models/backup_password_fallback.dart';
 import 'package:mangayomi_core/models/category.dart';
 import 'package:mangayomi_core/models/changed.dart';
