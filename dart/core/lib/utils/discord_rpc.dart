@@ -1,9 +1,13 @@
 import 'package:flutter_discord_rpc_fork/flutter_discord_rpc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi_core/models/chapter.dart';
 import 'package:mangayomi_core/models/manga.dart';
-import 'package:mangayomi_core/modules/more/providers/incognito_mode_state_provider.dart';
 import 'package:mangayomi_core/modules/more/settings/general/providers/general_state_provider.dart';
+import 'package:mangayomi_core/modules/more/providers/incognito_mode_state_provider.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
+import 'package:mangayomi_core/utils/error_toast.dart';
+import 'package:mangayomi_core/utils/log/logger.dart';
+
+DiscordRPC? discordRpc;
 
 class DiscordRPC {
   /// Id of the Discord Application
@@ -15,62 +19,91 @@ class DiscordRPC {
   /// Seconds between each attempt to reconnect
   final int retryDelayInSeconds;
 
+  /// App identity shown in the Discord activity
+  final String appName;
+  final String repoLabel;
+  final String repoUrl;
+
   /// Start timestamp in millis
   final int startAt = DateTime.timestamp().millisecondsSinceEpoch;
 
   /// Temp var
   bool rpcShowReadingWatchingProgress = false;
 
+  /// Whether the plugin is retrying to connect, every
+  /// [retryDelayInSeconds], Discord having been closed when asked. Each
+  /// connect that fails starts a loop of its own, never stopped by another:
+  /// one is enough.
+  bool _retrying = false;
+
   int _nextReaderSession = 0;
   int? _activeReaderSession;
 
   /// Instance of the current RPC activity
-  final RpcActivity activity = RpcActivity(
-    assets: const RPCAssets(largeImage: "app-icon", largeText: "YuriReader"),
-    buttons: [
-      const RPCButton(
-        label: "Get Yuri-Reader",
-        url: "https://github.com/MenaYR/Yuri-Reader",
-      ),
-      const RPCButton(
-        label: "Join us",
-        url: "https://discord.com/invite/EjfBuYahsP",
-      ),
-    ],
-    details: "Idle",
-    state: "-----",
-    timestamps: RPCTimestamps(
-      start: DateTime.timestamp().millisecondsSinceEpoch,
-    ),
-    activityType: ActivityType.watching,
-  );
+  late final RpcActivity activity;
 
   DiscordRPC({
     required this.applicationId,
     this.autoRetry = true,
     this.retryDelayInSeconds = 10,
-  });
+    this.appName = 'YuriReader',
+    this.repoLabel = 'Get Yuri-Reader',
+    this.repoUrl = 'https://github.com/MenaYR/Yuri-Reader',
+  }) {
+    activity = RpcActivity(
+      assets: RPCAssets(largeImage: "app-icon", largeText: appName),
+      buttons: [
+        RPCButton(label: repoLabel, url: repoUrl),
+        const RPCButton(
+          label: "Join us",
+          url: "https://discord.com/invite/EjfBuYahsP",
+        ),
+      ],
+      details: "Idle",
+      state: "-----",
+      timestamps: RPCTimestamps(
+        start: DateTime.timestamp().millisecondsSinceEpoch,
+      ),
+      activityType: ActivityType.watching,
+    );
+  }
 
   Future<void> initialize() async {
     await FlutterDiscordRPC.initialize(applicationId);
   }
 
-  Future<void> connect(WidgetRef ref) async {
-    final enableDiscordRpc = ref.read(enableDiscordRpcStateProvider);
-    final incognitoMode = ref.read(incognitoModeStateProvider);
-    final hideDiscordRpcInIncognito = ref.read(
-      hideDiscordRpcInIncognitoStateProvider,
-    );
-    rpcShowReadingWatchingProgress = ref.read(
-      rpcShowReadingWatchingProgressStateProvider,
-    );
+  Future<void> connect([dynamic ref]) async {
+    final enableDiscordRpc = ref != null
+        ? ref.read(enableDiscordRpcStateProvider) as bool
+        : (settingsRepository.current.enableDiscordRpc ?? true);
+    final incognitoMode = ref != null
+        ? ref.read(incognitoModeStateProvider) as bool
+        : (settingsRepository.current.incognitoMode ?? false);
+    final hideDiscordRpcInIncognito = ref != null
+        ? ref.read(hideDiscordRpcInIncognitoStateProvider) as bool
+        : (settingsRepository.current.hideDiscordRpcInIncognito ?? true);
+    rpcShowReadingWatchingProgress = ref != null
+        ? ref.read(rpcShowReadingWatchingProgressStateProvider) as bool
+        : (settingsRepository.current.rpcShowReadingWatchingProgress ?? true);
     if (enableDiscordRpc && (!hideDiscordRpcInIncognito || !incognitoMode)) {
-      await FlutterDiscordRPC.instance.connect(
-        autoRetry: autoRetry,
-        retryDelay: Duration(seconds: retryDelayInSeconds),
-      );
+      final rpc = FlutterDiscordRPC.instance;
+      if (rpc.isConnected || _retrying) return;
+      try {
+        await rpc.connect(
+          autoRetry: autoRetry,
+          retryDelay: Duration(seconds: retryDelayInSeconds),
+        );
+      } catch (error, stack) {
+        recordError(error, stack: stack, source: 'discord_rpc');
+        return;
+      }
+      if (!rpc.isConnected) {
+        // Discord is closed: the plugin keeps trying on its own.
+        _retrying = autoRetry;
+        return;
+      }
       await Future.delayed(Duration(seconds: 3));
-      showIdleText();
+      await showIdleText();
     }
   }
 
@@ -78,7 +111,7 @@ class DiscordRPC {
     await updateActivity(
       details: "Idle",
       state: "-----",
-      assets: const RPCAssets(largeImage: "app-icon", largeText: "YuriReader"),
+      assets: RPCAssets(largeImage: "app-icon", largeText: appName),
     );
   }
 
@@ -96,15 +129,19 @@ class DiscordRPC {
     await showIdleText();
   }
 
-  Future<void> showChapterDetails(WidgetRef ref, Chapter chapter) async {
+  Future<void> showChapterDetails(dynamic ref, Chapter chapter) async {
     final status = chapter.manga.value!.itemType == ItemType.anime
         ? "Watching"
         : "Reading";
     final title = chapter.manga.value!.name;
     final chapterTitle = chapter.name;
     final imageUrl = chapter.manga.value!.imageUrl;
-    final rpcShowTitle = ref.read(rpcShowTitleStateProvider);
-    final rpcShowCoverImage = ref.read(rpcShowCoverImageStateProvider);
+    final rpcShowTitle = ref != null
+        ? ref.read(rpcShowTitleStateProvider) as bool
+        : (settingsRepository.current.rpcShowTitle ?? true);
+    final rpcShowCoverImage = ref != null
+        ? ref.read(rpcShowCoverImageStateProvider) as bool
+        : (settingsRepository.current.rpcShowCoverImage ?? true);
     await updateActivity(
       details: rpcShowTitle ? "$status $title" : "Idle",
       state: rpcShowTitle && rpcShowReadingWatchingProgress
@@ -116,15 +153,15 @@ class DiscordRPC {
               largeImage: imageUrl,
               largeText: rpcShowTitle ? chapter.manga.value!.name : "-----",
               smallImage: "app-icon",
-              smallText: "Yuri-Reader",
+              smallText: appName,
             )
-          : const RPCAssets(largeImage: "app-icon", largeText: "YuriReader"),
+          : RPCAssets(largeImage: "app-icon", largeText: appName),
     );
   }
 
   Future<void> showLargeImage() async {
     await updateActivity(
-      assets: const RPCAssets(largeImage: "app-icon", largeText: "YuriReader"),
+      assets: RPCAssets(largeImage: "app-icon", largeText: appName),
     );
   }
 
@@ -134,7 +171,7 @@ class DiscordRPC {
         largeImage: largeImage,
         largeText: largeText,
         smallImage: "app-icon",
-        smallText: "Yuri-Reader",
+        smallText: appName,
       ),
     );
   }
@@ -204,12 +241,25 @@ class DiscordRPC {
   }
 
   Future<void> disconnect() async {
-    if (!FlutterDiscordRPC.instance.isConnected) return;
-    await FlutterDiscordRPC.instance.disconnect();
+    final rpc = FlutterDiscordRPC.instance;
+    // Also while retrying: disconnecting is what stops the plugin's loop.
+    if (!rpc.isConnected && !_retrying) return;
+    _retrying = false;
+    try {
+      await rpc.disconnect();
+    } catch (error, stack) {
+      // Never connected: nothing to close. The retries stop all the same.
+      recordError(
+        error,
+        stack: stack,
+        source: 'discord_rpc',
+        level: LogLevel.info,
+      );
+    }
   }
 
   Future<void> destroy() async {
-    await FlutterDiscordRPC.instance.disconnect();
+    await disconnect();
     await FlutterDiscordRPC.instance.dispose();
   }
 }

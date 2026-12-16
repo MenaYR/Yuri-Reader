@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:m_extension_server/m_extension_server.dart';
 import 'package:mangayomi_core/modules/more/settings/browse/providers/browse_state_provider.dart';
@@ -16,8 +15,8 @@ class MExtensionServerPlatform {
   // previous run and must not be reused.
   static bool _serverStartedThisRun = false;
 
-  WidgetRef ref;
-  MExtensionServerPlatform(this.ref);
+  final dynamic ref;
+  MExtensionServerPlatform([this.ref]);
 
   Future<bool> check() => _check(_baseUrl);
 
@@ -122,7 +121,11 @@ class MExtensionServerPlatform {
         if (localBaseUrl == null) return;
         if (Platform.isIOS) _iosActiveBaseUrl = localBaseUrl;
         _serverStartedThisRun = true;
-        ref.read(androidProxyServerStateProvider.notifier).set(localBaseUrl);
+        if (ref != null) {
+          ref.read(androidProxyServerStateProvider.notifier).set(localBaseUrl);
+        } else {
+          settingsRepository.update((s) => s.androidProxyServer = localBaseUrl);
+        }
         debugPrint(
           '[ExtensionServerTrace] ${DateTime.now().toIso8601String()} '
           'server ready baseUrl=$localBaseUrl',
@@ -217,5 +220,8 @@ class MExtensionServerPlatform {
   Future<bool> checkLocalServer() async =>
       _iosActiveBaseUrl != null && await _check(_iosActiveBaseUrl!);
 
-  String get _baseUrl => ref.watch(androidProxyServerStateProvider);
+  String get _baseUrl => ref != null
+      ? ref.read(androidProxyServerStateProvider) as String
+      : (settingsRepository.currentOrNull?.androidProxyServer ??
+            "http://127.0.0.1:8080");
 }
