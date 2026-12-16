@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## Version 0.8.0
+
+### [2026-12-16]
+
+#### Changed
+- The bundled reader refreshed to the fork's newest release: startup errors
+  explain themselves, shared storage updates, folder scanning, restore and
+  window handling follow the updated engine
+
 ### [2026-12-15]
 
 #### Fixed
