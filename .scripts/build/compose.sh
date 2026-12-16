@@ -3,13 +3,13 @@
 #
 # The Yuri-Reader repo no longer contains the mangayomi app tree. Instead:
 #   dart/vendor/mangayomi  - upstream mangayomi submodule (pinned SHA), whose
-#                            packages/mangayomi_core is itself a submodule
+#                            packages/mangayomi-core is a plain folder
 #   dart/      - Yuri-Reader's app files (replace or add to upstream app)
 #   dart/core/ - Yuri-Reader's core package files (mirror the core package root)
 # This script combines them into one buildable app tree:
-#   .build/app - yuri_reader app package, with mangayomi_core nested at
-#                packages/mangayomi_core
-#   1. copy the fork app tree, including packages/mangayomi_core
+#   .build/app - yuri_reader app package, with mangayomi-core at
+#                packages/mangayomi-core
+#   1. copy the fork app tree, including packages/mangayomi-core
 #   2. apply the fork's global renames to the app files only (package name,
 #      rust lib, app id, binary names, display names) - matching exactly what
 #      the fork renamed and what it deliberately left alone (runtime strings,
@@ -19,11 +19,10 @@
 #   5. verify the package rename boundary with check-renames.sh
 #
 # Usage: compose.sh [--overlay-only] [OUT_DIR]
-#   (default: <repo>/.build/app; core is <OUT_DIR>/packages/mangayomi_core)
+#   (default: <repo>/.build/app; core is <OUT_DIR>/packages/mangayomi-core)
 #   --overlay-only  re-apply the overlay onto a tree that is already prepared,
 #                   keeping its build caches. The caller only uses this when the
-#                   upstream pin, nested core SHA and compose scripts have not
-#                   moved.
+#                   upstream pin and compose scripts have not moved.
 # Env:   SRC=<fork app tree>    (default: <repo>/dart/vendor/mangayomi)
 set -euo pipefail
 
@@ -32,16 +31,16 @@ SRC="${SRC:-$ROOT/dart/vendor/mangayomi}"
 OVERLAY_ONLY=0
 if [ "${1:-}" = "--overlay-only" ]; then OVERLAY_ONLY=1; shift; fi
 OUT="${1:-$ROOT/.build/app}"
-CORE_OUT="$OUT/packages/mangayomi_core"
+CORE_OUT="$OUT/packages/mangayomi-core"
 
 if [ ! -f "$SRC/pubspec.yaml" ]; then
   echo "error: upstream mangayomi not found at $SRC" >&2
-  echo "       run: git submodule update --init --recursive" >&2
+  echo "       run: git submodule update --init" >&2
   exit 1
 fi
-if [ ! -f "$SRC/packages/mangayomi_core/pubspec.yaml" ]; then
-  echo "error: nested mangayomi_core submodule missing under $SRC" >&2
-  echo "       run: git -C $SRC submodule update --init --recursive" >&2
+if [ ! -f "$SRC/packages/mangayomi-core/pubspec.yaml" ]; then
+  echo "error: core package missing under $SRC/packages/mangayomi-core" >&2
+  echo "       run: git submodule update --init" >&2
   exit 1
 fi
 
@@ -138,8 +137,8 @@ rsync -a \
 # The fork renamed imports (package:mangayomi/ -> package:yuri_reader/) and the
 # rust lib name everywhere, but KEPT runtime strings in Dart code (user-data
 # paths, URL schemes, display text, github URLs). package:mangayomi_core/ is
-# another package and must not be rewritten. The nested core tree has its own
-# pass below and is skipped here.
+# another package and must not be rewritten. The core tree has its own pass
+# below and is skipped here.
 find "$OUT" -name "*.dart" \
   ! -path "$OUT/lib/src/rust/frb_generated.io.dart" \
   ! -path "$CORE_OUT/*" \
@@ -216,8 +215,8 @@ mv "$OUT/rust_builder/macos/rust_lib_mangayomi.podspec" \
    "$OUT/rust_builder/macos/rust_lib_yuri_reader.podspec"
 fi  # end full composition
 
-# --- nested core -----------------------------------------------------------
-# The fork's packages/mangayomi_core is copied with the app tree; apply the
+# --- core package ----------------------------------------------------------
+# The fork's packages/mangayomi-core is copied with the app tree; apply the
 # core overlay and transforms to it in place. On an overlay-only pass this also
 # restores fork copies for core overlay files that were removed.
 if [ "$OVERLAY_ONLY" = 1 ]; then

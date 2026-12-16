@@ -7,7 +7,7 @@
 # and the cargokit (Rust) cache every time.
 #
 # The app tree is .build/app unless YR_BUILD_DIR names another one (concurrent
-# builds). The core package is nested inside it at packages/mangayomi_core.
+# builds). The core package is inside it at packages/mangayomi-core.
 #
 # Usage: sync.sh [linux|windows|macos|android]
 set -euo pipefail
@@ -16,19 +16,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # A concurrent build passes its own tree; the stamp lives inside it so each
 # tree tracks its own state instead of sharing one.
 OUT="${YR_BUILD_DIR:-$ROOT/.build/app}"
-CORE_OUT="$OUT/packages/mangayomi_core"
+CORE_OUT="$OUT/packages/mangayomi-core"
 STAMP="$OUT/.stamp"
 TARGET="${1:-linux}"
 SRC="$ROOT/dart/vendor/mangayomi"
 
 mkdir -p "$ROOT/.build" "$(dirname "$OUT")"
 
-# Ensure the fork submodule and its nested core submodule are checked out.
+# Ensure the fork submodule is checked out.
 if [ ! -f "$SRC/pubspec.yaml" ]; then
-  git -C "$ROOT" submodule update --init --recursive
-fi
-if [ ! -f "$SRC/packages/mangayomi_core/pubspec.yaml" ]; then
-  git -C "$SRC" submodule update --init --recursive
+  git -C "$ROOT" submodule update --init
 fi
 
 # Read a submodule HEAD from its gitdir without invoking git when possible,
@@ -70,8 +67,6 @@ submodule_head() {
 }
 
 pin="$(submodule_head "$SRC")"
-# The nested tree is copied from the fork's own submodule checkout.
-core_sha="$(submodule_head "$SRC/packages/mangayomi_core")"
 
 # Hash the compose scripts and the whole overlay (including dart/core) so an
 # edit or a removal is noticed without mtimes and without git.
@@ -90,12 +85,10 @@ overlay_hash="$(
 )"
 
 stamp_pin=""
-stamp_core_sha=""
 stamp_scripts=""
 stamp_overlay=""
 if [ -f "$STAMP" ]; then
   stamp_pin="$(sed -n 1p "$STAMP")"
-  stamp_core_sha="$(awk '$1=="core"{print $2}' "$STAMP")"
   stamp_scripts="$(awk '$1=="scripts"{print $2}' "$STAMP")"
   stamp_overlay="$(awk '$1=="overlay"{print $2}' "$STAMP")"
 fi
@@ -103,19 +96,16 @@ fi
 up_to_date=0
 if [ -f "$STAMP" ] && [ -f "$OUT/pubspec.yaml" ] && [ -f "$CORE_OUT/pubspec.yaml" ] \
     && [ "$stamp_pin" = "$pin" ] \
-    && [ -n "$core_sha" ] && [ "$core_sha" != "unknown" ] \
-    && [ "$stamp_core_sha" = "$core_sha" ] \
     && [ "$stamp_scripts" = "$scripts_hash" ] \
     && [ "$stamp_overlay" = "$overlay_hash" ]; then
   up_to_date=1
-  echo "sync: tree up to date ($pin, core ${stamp_core_sha:0:12})"
+  echo "sync: tree up to date ($pin)"
 fi
 
 if [ "$up_to_date" = 0 ]; then
   full=0
   if [ ! -f "$STAMP" ] || [ ! -f "$OUT/pubspec.yaml" ] || [ ! -f "$CORE_OUT/pubspec.yaml" ] \
       || [ "$stamp_pin" != "$pin" ] \
-      || [ "$stamp_core_sha" != "$core_sha" ] \
       || [ "$stamp_scripts" != "$scripts_hash" ]; then
     full=1
   fi
@@ -130,10 +120,10 @@ if [ "$up_to_date" = 0 ]; then
   fi
 
   if [ "$full" = 1 ]; then
-    echo "sync: composing $pin (core ${core_sha:0:12})"
+    echo "sync: composing $pin"
     "$ROOT/.scripts/build/compose.sh" "$OUT"
   else
-    echo "sync: updating overlay ($pin, core ${core_sha:0:12})"
+    echo "sync: updating overlay ($pin)"
     "$ROOT/.scripts/build/compose.sh" --overlay-only "$OUT"
   fi
 
@@ -162,7 +152,6 @@ if [ "$up_to_date" = 0 ]; then
 
   {
     printf '%s\n' "$pin"
-    printf 'core %s\n' "$core_sha"
     printf 'scripts %s\n' "$scripts_hash"
     printf 'overlay %s\n' "$overlay_hash"
   } > "$STAMP"

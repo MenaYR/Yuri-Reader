@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# core.sh - apply Yuri-Reader's core overlay and transforms to the nested
+# core.sh - apply Yuri-Reader's core overlay and transforms to the
 # mangayomi_core package inside the composed app tree.
 #
-# The business half of the fork lives in the nested submodule
-# packages/mangayomi_core of dart/vendor/mangayomi. compose.sh copies that tree
-# into <OUT>/packages/mangayomi_core; this script overlays dart/core/ onto it and
+# The business half of the fork lives in packages/mangayomi-core of
+# dart/vendor/mangayomi. compose.sh copies that tree into
+# <OUT>/packages/mangayomi-core; this script overlays dart/core/ onto it and
 # rewrites the package literals, manifest, catalogues and extension version
 # check the same way the old sibling package did.
 #
@@ -21,7 +21,7 @@ OVERLAY_LIST="$ROOT/.build/.overlay-core-files"
 
 compose_core() {
   local overlay_only="$1" core_dir="$2" app_dir="$3"
-  local src_core="$SRC/packages/mangayomi_core"
+  local src_core="$SRC/packages/mangayomi-core"
   local app_rel="../.."
 
   if [ -e "$CORE_OVERLAY/pubspec.yaml" ]; then
@@ -29,8 +29,8 @@ compose_core() {
     exit 1
   fi
   if [ ! -f "$core_dir/pubspec.yaml" ]; then
-    echo "error: nested mangayomi_core tree not found at $core_dir" >&2
-    echo "       run: git submodule update --init --recursive" >&2
+    echo "error: mangayomi_core tree not found at $core_dir" >&2
+    echo "       run: git submodule update --init" >&2
     exit 1
   fi
 
@@ -78,7 +78,7 @@ compose_core() {
   fi
 
   # --- core manifest rewrite ------------------------------------------------
-  # The core package lives at <app>/packages/mangayomi_core, so the app root is
+  # The core package lives at <app>/packages/mangayomi-core, so the app root is
   # two levels up: the rust bridge dependency points at ../../rust_builder, and
   # any app-root-relative path override is rebased the same way. Git overrides
   # stay valid from anywhere.
