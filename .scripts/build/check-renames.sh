@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # check-renames.sh - verify the renamed package layout of composed Dart trees.
 #
-# Usage: check-renames.sh <app_dir> <core_dir>
+# Usage: check-renames.sh <app_dir> [core_dir]
+#   core_dir defaults to <app_dir>/packages/mangayomi-core.
 #
 # Checks:
 #   1. app pubspec name is yuri_reader, core pubspec name is mangayomi_core.
@@ -23,13 +24,13 @@
 # as skipped lines and are not treated as violations.
 set -euo pipefail
 
-if [ "$#" -ne 2 ]; then
-  echo "usage: $0 <app_dir> <core_dir>" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  echo "usage: $0 <app_dir> [core_dir]" >&2
   exit 2
 fi
 
 APP="$1"
-CORE="$2"
+CORE="${2:-$APP/packages/mangayomi-core}"
 
 for pair in "app:$APP" "core:$CORE"; do
   name="${pair%%:*}"
