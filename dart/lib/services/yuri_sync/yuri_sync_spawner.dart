@@ -20,6 +20,7 @@ class YuriSyncSpawner {
     // inside the app process takes its place and reports the same port.
     if (Platform.isAndroid) {
       final supportDir = await getApplicationSupportDirectory();
+      await _extractAndroidNodeProject(supportDir);
       const channel = MethodChannel('com.mena.yurireader.libnode');
       final port = await channel.invokeMethod<int>('start', {
         'script': '${supportDir.path}/nodejs-project/dist/src/server.js',
@@ -125,6 +126,34 @@ class YuriSyncSpawner {
       stop();
       throw Exception(
         'Yuri-Sync did not report ready within ${readyTimeout.inSeconds}s',
+      );
+    }
+  }
+
+  /// Copies the bundled Node tracker files out of the APK into the app support
+  /// directory, where the in-app runtime starts them. Both files must exist
+  /// before the native runtime is touched: a missing script would otherwise
+  /// take the whole app down while Node aborts.
+  Future<void> _extractAndroidNodeProject(Directory supportDir) async {
+    const files = <String>[
+      'assets/yuri-sync/nodejs-project/dist/src/server.js',
+      'assets/yuri-sync/nodejs-project/vendor/malsync/assets/_locales/en/messages.json',
+    ];
+    for (final asset in files) {
+      final ByteData data;
+      try {
+        data = await rootBundle.load(asset);
+      } catch (error) {
+        throw Exception(
+          'Yuri-Sync tracker asset $asset is missing from this build: $error',
+        );
+      }
+      final relative = asset.replaceFirst('assets/yuri-sync/', '');
+      final target = File('${supportDir.path}/$relative');
+      await target.parent.create(recursive: true);
+      await target.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
       );
     }
   }

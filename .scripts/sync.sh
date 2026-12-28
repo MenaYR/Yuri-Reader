@@ -182,6 +182,29 @@ else
   echo "warning: no ts/dist/binaries binary matching $GLOB - the tracker bridge will not work" >&2
 fi
 
+# --- Android in-app Node tracker files -------------------------------------
+# The phone cannot run a desktop executable; the APK carries the bundled JS
+# server and malsync's locale file instead, and the app extracts them before
+# starting the in-app runtime. Drop the previous copy first so a stale bundle
+# never ships, and keep the asset directories present even when none exists.
+NODE_DEST="$OUT/assets/yuri-sync/nodejs-project"
+if [ "$TARGET" = "android" ]; then
+  if [ -e "$NODE_DEST" ]; then
+    rm -r "$NODE_DEST"
+  fi
+  if [ -d "$ROOT/ts/dist/nodejs-project" ] \
+      && [ -f "$ROOT/ts/dist/nodejs-project/dist/src/server.js" ]; then
+    mkdir -p "$NODE_DEST"
+    cp -R "$ROOT/ts/dist/nodejs-project/." "$NODE_DEST/"
+  else
+    echo "warning: no ts/dist/nodejs-project bundle - the tracker bridge will not work on android" >&2
+  fi
+fi
+# The manifest names these directories on Android, so they must exist for any
+# analysis or build; an empty directory ships no tracker and the app still runs.
+mkdir -p "$NODE_DEST/dist/src" \
+  "$NODE_DEST/vendor/malsync/assets/_locales/en"
+
 # --- Android signing config ------------------------------------------------
 # Written here, after any compose, because compose replaces android/.
 if [ "$TARGET" = "android" ] && [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then

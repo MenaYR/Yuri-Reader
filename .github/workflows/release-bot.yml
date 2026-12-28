@@ -160,7 +160,9 @@ jobs:
           set -euo pipefail
           npm ci
           npm run build:binary
+          npm run build:node
           ls -l dist/binaries
+          test -f dist/nodejs-project/dist/src/server.js
 
       # The bridge compiles against the malsync submodule, so a newer malsync
       # that removes or renames anything it calls has to fail here rather than
@@ -175,6 +177,12 @@ jobs:
         with:
           name: yuri-sync-binaries
           path: ts/dist/binaries/
+
+      - name: Upload the Node sidecar bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: yuri-sync-nodejs
+          path: ts/dist/nodejs-project/
 
       - name: Commit the version and the malsync pointer
         id: push

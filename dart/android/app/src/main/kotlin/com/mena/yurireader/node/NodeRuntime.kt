@@ -20,6 +20,12 @@ object NodeRuntime {
     private external fun startNative(script: String, dataDir: String): Int
 
     fun start(script: String, dataDir: String, result: MethodChannel.Result) {
+        // A missing script makes Node abort the process, so reject it here.
+        val scriptFile = java.io.File(script)
+        if (!scriptFile.isFile) {
+            result.error("RUNTIME_START_FAILED", "tracker script not found: $script", null)
+            return
+        }
         if (!load(result)) return
         if (!started.compareAndSet(false, true)) {
             result.error("ALREADY_RUNNING", "the tracker runtime is already running", null)

@@ -186,6 +186,11 @@ flutter:
     # Desktop only: a phone build cannot run this desktop executable.
     - path: assets/yuri-sync/
       platforms: [linux, windows, macos]
+    # Android runs a bundled Node server instead of the desktop executable.
+    - path: assets/yuri-sync/nodejs-project/dist/src/
+      platforms: [android]
+    - path: assets/yuri-sync/nodejs-project/vendor/malsync/assets/_locales/en/
+      platforms: [android]
     - assets/app_icons/
 
   fonts:

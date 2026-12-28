@@ -52,6 +52,14 @@ if 'assets/yuri-sync/' not in c:
                   '    - assets/trackers_icons/\n'
                   '    - path: assets/yuri-sync/\n'
                   '      platforms: [linux, windows, macos]\n', 1)
+if 'assets/yuri-sync/nodejs-project/dist/src/' not in c:
+    anchor = '    - path: assets/yuri-sync/\n      platforms: [linux, windows, macos]\n'
+    c = c.replace(anchor,
+                  anchor
+                  + '    - path: assets/yuri-sync/nodejs-project/dist/src/\n'
+                    '      platforms: [android]\n'
+                    '    - path: assets/yuri-sync/nodejs-project/vendor/malsync/assets/_locales/en/\n'
+                    '      platforms: [android]\n', 1)
 
 # The update check reads the installed version; the fork dropped the package
 # when it switched to a compile-time constant.
