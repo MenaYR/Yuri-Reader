@@ -185,20 +185,21 @@ fi
 # --- Android in-app Node tracker files -------------------------------------
 # The phone cannot run a desktop executable; the APK carries the bundled JS
 # server and malsync's locale file instead, and the app extracts them before
-# starting the in-app runtime. Drop the previous copy first so a stale bundle
-# never ships, and keep the asset directories present even when none exists.
+# starting the in-app runtime. The manifest marks these assets android-only, so
+# copy them whenever they exist regardless of TARGET: `run` does not always
+# name the device in its arguments and still selects the wrong target. Drop the
+# previous copy first so a stale bundle never ships, and keep the asset
+# directories present even when none exists.
+NODE_SRC="$ROOT/ts/dist/nodejs-project"
 NODE_DEST="$OUT/assets/yuri-sync/nodejs-project"
-if [ "$TARGET" = "android" ]; then
+if [ -f "$NODE_SRC/dist/src/server.js" ]; then
   if [ -e "$NODE_DEST" ]; then
     rm -r "$NODE_DEST"
   fi
-  if [ -d "$ROOT/ts/dist/nodejs-project" ] \
-      && [ -f "$ROOT/ts/dist/nodejs-project/dist/src/server.js" ]; then
-    mkdir -p "$NODE_DEST"
-    cp -R "$ROOT/ts/dist/nodejs-project/." "$NODE_DEST/"
-  else
-    echo "warning: no ts/dist/nodejs-project bundle - the tracker bridge will not work on android" >&2
-  fi
+  mkdir -p "$NODE_DEST"
+  cp -R "$NODE_SRC/." "$NODE_DEST/"
+elif [ "$TARGET" = "android" ]; then
+  echo "warning: no ts/dist/nodejs-project bundle - the tracker bridge will not work on android" >&2
 fi
 # The manifest names these directories on Android, so they must exist for any
 # analysis or build; an empty directory ships no tracker and the app still runs.
