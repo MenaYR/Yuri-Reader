@@ -225,7 +225,7 @@ class AboutScreen extends ConsumerWidget {
                             icon: FontAwesomeIcons.github,
                             color: Colors.green,
                             subtitle: 'Mangayomi fork',
-                            url: 'https://github.com/mangayomi-forked/mangayomi-forked',
+                            url: 'https://github.com/mangayomi-forked/mangayomi-f',
                           ),
                           _LinkWithSubtitle(
                             icon: FontAwesomeIcons.github,

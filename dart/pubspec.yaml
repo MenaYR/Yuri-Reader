@@ -73,7 +73,7 @@ dependencies:
   flutter_qjs:
     git:
       url: https://github.com/mangayomi-forked/flutter_qjs.git
-      ref: b64d2e3a8b2bf3b32ab4c3acef34a11636d5b87f
+      ref: 92b06db0314b72f492009167f5b3f70e71d44c2b
   http: ^1.6.0
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
@@ -107,6 +107,7 @@ dependencies:
   m_extension_server:
     git:
       url: https://github.com/mangayomi-forked/m_extension_server.git
+      ref: c7459f2929a43b3f4c2fce5ff55e34bc9fff0584
   flutter_tts: ^4.2.5
   code_assets: ^2.0.0
   hooks: ^2.2.0

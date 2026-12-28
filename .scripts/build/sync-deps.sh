@@ -37,8 +37,9 @@ with open(dst) as f:
 c = re.sub(r'^name: mangayomi$', 'name: yuri_reader', c, flags=re.M)
 c = re.sub(r'^version: .+$', f'version: {cur_ver}', c, flags=re.M)
 c = c.replace('rust_lib_mangayomi', 'rust_lib_yuri_reader')
-c = re.sub(r'^  name: Mangayomi( Forked)?$', '  name: YuriReader', c, flags=re.M)
+c = re.sub(r'^  name: Mangayomi( Forked| F)?$', '  name: YuriReader', c, flags=re.M)
 for upstream in ('https://github.com/kodjodevf/mangayomi/',
+                 'https://github.com/mangayomi-forked/mangayomi-f/',
                  'https://github.com/mangayomi-forked/mangayomi-forked/'):
     c = c.replace(upstream, 'https://github.com/MenaYR/Yuri-Reader/')
 c = c.replace('publisher: mangayomi-forked', 'publisher: MenaHere')
