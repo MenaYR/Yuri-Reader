@@ -58,14 +58,17 @@ class YuriSyncService {
       // A dead service cannot answer on that socket. Dropping the client when
       // it exits means the next call starts a fresh one, instead of writing
       // into a dead pipe and waiting for a reply that cannot come.
-      unawaited(
-        _spawner.exitCode.then((_) {
-          if (identical(_client, client)) {
-            client.disconnect();
-            _client = null;
-          }
-        }),
-      );
+      final exitCode = _spawner.exitCode;
+      if (exitCode != null) {
+        unawaited(
+          exitCode.then((_) {
+            if (identical(_client, client)) {
+              client.disconnect();
+              _client = null;
+            }
+          }),
+        );
+      }
       starting.complete();
     } catch (error, stack) {
       // A failed start must not be permanent: the next call tries again, so

@@ -57,9 +57,9 @@ object NodeRuntime {
     @JvmStatic
     fun onExit(code: Int) {
         main.post {
+            started.set(false)
             val r = pending ?: return@post
             pending = null
-            started.set(false)
             r.error("RUNTIME_EXITED", "the tracker runtime exited with code $code", null)
         }
     }

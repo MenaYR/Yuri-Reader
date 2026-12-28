@@ -159,8 +159,9 @@ class YuriSyncSpawner {
   }
 
   /// Completes when the service process ends, so a caller can stop waiting on
-  /// a socket that will never answer.
-  Future<int> get exitCode async => (await _process?.exitCode) ?? -1;
+  /// a socket that will never answer. Null when the tracker runs in-process
+  /// (Android), where there is no child process whose exit to watch.
+  Future<int>? get exitCode => _process?.exitCode;
 
   Future<String> _getBinaryPath() async {
     if (Platform.isAndroid || Platform.isIOS) {
