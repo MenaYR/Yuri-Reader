@@ -115,6 +115,9 @@ Java_com_mena_yurireader_node_NodeRuntime_startNative(
     setenv("YURISYNC_DATA_DIR", dir_str, 1);
     setenv("HOME", dir_str, 1);
     setenv("TMPDIR", dir_str, 1);
+    // In-process Node has no parent-held stdin pipe: stdin hits EOF at once.
+    // Tell the server not to treat that as its parent exiting.
+    setenv("YURISYNC_IN_PROCESS", "1", 1);
 
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);

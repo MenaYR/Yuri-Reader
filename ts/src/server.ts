@@ -67,13 +67,19 @@ process.on('SIGTERM', shutdown);
 
 process.on('SIGINT', shutdown);
 
-// The app holds the other end of this pipe for as long as it lives, so EOF is
-// the only sign the service gets that the app is gone. Left behind, it would
-// keep its loopback port and the next launch would run a second one.
-process.stdin.on('end', shutdown);
-process.stdin.on('close', shutdown);
-// A broken pipe reports an error on some platforms instead of an end.
-process.stdin.on('error', shutdown);
-// A paused stream never reports its end; this is what turns EOF into an event.
-process.stdin.resume();
+// Only the desktop sidecar is given a stdin pipe held open by its parent. The
+// Android in-app runtime runs inside the app process and has no such pipe, so
+// its stdin reaches EOF at once; treating that as "parent gone" would shut the
+// service down right after it binds. Skip the watchdog unless we are in-process.
+if (process.env.YURISYNC_IN_PROCESS !== '1') {
+  // The app holds the other end of this pipe for as long as it lives, so EOF is
+  // the only sign the service gets that the app is gone. Left behind, it would
+  // keep its loopback port and the next launch would run a second one.
+  process.stdin.on('end', shutdown);
+  process.stdin.on('close', shutdown);
+  // A broken pipe reports an error on some platforms instead of an end.
+  process.stdin.on('error', shutdown);
+  // A paused stream never reports its end; this is what turns EOF into an event.
+  process.stdin.resume();
+}
 
