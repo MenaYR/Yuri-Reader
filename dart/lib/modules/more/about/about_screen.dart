@@ -34,7 +34,9 @@ class AboutScreen extends ConsumerWidget {
           .watch(getPackageInfoProvider)
           .when(
             data: (data) => SingleChildScrollView(
-              padding: pageInsets(context),
+              padding: pageInsets(context).add(
+                const EdgeInsets.only(bottom: 24),
+              ),
               child: Column(
                 children: [
                   Padding(

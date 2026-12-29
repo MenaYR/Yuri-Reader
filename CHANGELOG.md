@@ -8,6 +8,8 @@
 - A fresh development build now prepares the tracker bridge automatically
   instead of leaving tracking broken until it is built by hand, and the app
   still starts if Node is not installed
+- The About page leaves space under its last row so the bottom labels no
+  longer touch the window edge
 
 ## Version 0.8.1
 
