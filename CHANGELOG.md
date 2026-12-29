@@ -22,6 +22,8 @@
   only when that library is available, and imports into Yuri-Reader in one step
 - Sources keep working after an import or a data folder change instead of
   showing a connection error until the app is reopened
+- The About page shows the version number as it is instead of calling every
+  build a beta
 
 ## Version 0.8.0
 

@@ -55,7 +55,7 @@ class AboutScreen extends ConsumerWidget {
                         onTap: () {},
                         title: Text(l10n.version),
                         subtitle: Text(
-                          l10n.beta_version(data),
+                          data,
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
