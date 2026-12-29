@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:app_links/app_links.dart';
 import 'package:archive/archive.dart';
 import 'package:bot_toast/bot_toast.dart';
-import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +41,7 @@ import 'package:mangayomi_core/services/http/m_client.dart';
 import 'package:mangayomi_core/services/m_extension_server.dart';
 import 'package:mangayomi_core/services/download_manager/m_downloader.dart';
 import 'package:mangayomi_core/bridge.dart';
+import 'package:mangayomi_core/utils/app_globals.dart';
 import 'package:mangayomi_core/utils/discord_rpc.dart';
 import 'package:mangayomi_core/services/crash_native.dart';
 import 'package:mangayomi_core/services/crash_report.dart';
@@ -72,6 +72,7 @@ import 'package:path/path.dart' as p;
 import 'package:flutter/services.dart' show rootBundle, LogicalKeyboardKey;
 import 'package:mangayomi_core/utils/legacy_material.dart';
 import 'package:mangayomi_core/utils/startup_error_hint.dart';
+import 'package:mangayomi_core/utils/desktop_window.dart';
 import 'package:mangayomi_core/utils/window_geometry.dart';
 import 'package:mangayomi_core/modules/more/settings/general/providers/memory_probe_provider.dart';
 import 'package:yuri_reader/modules/widgets/memory_overlay.dart';
@@ -79,15 +80,12 @@ import 'package:yuri_reader/modules/widgets/app_ui_scale.dart';
 import 'package:mangayomi_core/modules/more/settings/appearance/providers/app_ui_scale_state_provider.dart';
 
 DiscordRPC? discordRpc;
-WebViewEnvironment? webViewEnvironment;
-String? customDns;
 void main(List<String> args) async {
   // Zone-level catch-all for anything that slips through both layers
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
       registerMalSyncChapterHooks();
-      if (Platform.isLinux && runWebViewTitleBarWidget(args)) return;
 
       // Cap the decoded image cache so a large library grid can't fill the
       // default 100 MB ceiling with full-resolution covers and OOM constrained
@@ -132,7 +130,6 @@ void main(List<String> args) async {
       // Expensive worker isolates start lazily on first use instead of delaying
       // the first frame.
       if (!isMobile) {
-        await windowManager.ensureInitialized();
         await WindowGeometryStore.restore();
       }
       if (Platform.isWindows) {
@@ -287,10 +284,14 @@ class MyApp extends ConsumerStatefulWidget {
 }
 
 class _MyAppState extends ConsumerState<MyApp>
-    with WidgetsBindingObserver, WindowListener {
+    with WidgetsBindingObserver {
   late AppLinks _appLinks;
   StreamSubscription<Uri>? _linkSubscription;
   Uri? lastUri;
+
+  /// The app window whose geometry is tracked, while on desktop.
+  Window? _desktopWindow;
+  ListenerId? _windowListenerId;
 
   /// When the app last left the screen, for the lock delay.
   DateTime? _backgroundedAt;
@@ -299,7 +300,11 @@ class _MyAppState extends ConsumerState<MyApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (!isMobile) windowManager.addListener(this);
+    if (!isMobile) {
+      final window = desktopWindow;
+      _desktopWindow = window;
+      _windowListenerId = window?.addListener(_onWindowEvent);
+    }
     initializeDateFormatting();
     // The secure-screen flag follows the setting and incognito mode.
     ref.listenManual(
@@ -536,7 +541,8 @@ class _MyAppState extends ConsumerState<MyApp>
     FlutterForegroundTask.removeTaskDataCallback(BackgroundWork.handleAction);
     WidgetsBinding.instance.removeObserver(this);
     if (!isMobile) {
-      windowManager.removeListener(this);
+      final listenerId = _windowListenerId;
+      if (listenerId != null) _desktopWindow?.removeListener(listenerId);
       unawaited(WindowGeometryStore.save());
     }
     MExtensionServerPlatform(ref).stopServer();
@@ -550,34 +556,26 @@ class _MyAppState extends ConsumerState<MyApp>
     super.dispose();
   }
 
-  // Linux emits `resize`/`move` while the window is being resized or moved;
-  // Windows and macOS emit `resized`/`moved` once it settles. Handle both, or
-  // the geometry is never saved on Linux and the window size is not remembered.
-  @override
-  void onWindowResize() => WindowGeometryStore.scheduleSave();
-
-  @override
-  void onWindowResized() => WindowGeometryStore.scheduleSave();
-
-  @override
-  void onWindowMove() => WindowGeometryStore.scheduleSave();
-
-  @override
-  void onWindowMoved() => WindowGeometryStore.scheduleSave();
-
-  @override
-  Future<void> onWindowClose() async {
-    // Awaited: on Linux the exit below would otherwise come first.
-    await WindowGeometryStore.save();
-    // Workaround for libepoxy error when closing app; caused by media-kit
-    if (Platform.isLinux) {
-      // exit(0) below skips dispose(), so the extension server has to be
-      // stopped here: without it its JVM survives the app, and the next run
-      // reuses that stale server and breaks with a broken pipe.
-      MExtensionServerPlatform(ref)
-          .stopServer()
-          .timeout(const Duration(seconds: 2), onTimeout: () {})
-          .whenComplete(() => exit(0));
+  Future<void> _onWindowEvent(WindowEvent event) async {
+    switch (event) {
+      case WindowResizedEvent():
+      case WindowMovedEvent():
+        WindowGeometryStore.scheduleSave();
+      case WindowCloseRequestedEvent():
+        // Awaited: on Linux the exit below would otherwise come first.
+        await WindowGeometryStore.save();
+        // Workaround for libepoxy error when closing app; caused by media-kit
+        if (Platform.isLinux) {
+          // exit(0) below skips dispose(), so the extension server has to be
+          // stopped here: without it its JVM survives the app, and the next run
+          // reuses that stale server and breaks with a broken pipe.
+          MExtensionServerPlatform(ref)
+              .stopServer()
+              .timeout(const Duration(seconds: 2), onTimeout: () {})
+              .whenComplete(() => exit(0));
+        }
+      default:
+        break;
     }
   }
 
