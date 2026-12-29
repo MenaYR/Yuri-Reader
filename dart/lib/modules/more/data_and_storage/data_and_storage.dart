@@ -18,6 +18,7 @@ import 'package:mangayomi_core/modules/more/settings/downloads/providers/downloa
 import 'package:mangayomi_core/providers/l10n_providers.dart';
 import 'package:mangayomi_core/services/backup_password_storage.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
+import 'package:mangayomi_core/utils/file_picker_directory.dart';
 import 'package:yuri_reader/modules/widgets/tv_escapable_slider.dart';
 import 'package:mangayomi_core/providers/storage_provider.dart';
 import 'package:yuri_reader/utils/app_restart.dart';
@@ -66,7 +67,7 @@ class DataAndStorage extends ConsumerWidget {
                               Navigator.pop(context);
                             } else {
                               String? result =
-                                  await FilePicker.getDirectoryPath(
+                                  await pickDirectoryPath(
                                     linuxOptions: const LinuxOptions(
                                       lockParentWindow: true,
                                     ),
@@ -374,7 +375,7 @@ class DataAndStorage extends ConsumerWidget {
             if (!Platform.isIOS)
               ListTile(
                 onTap: () async {
-                  String? result = await FilePicker.getDirectoryPath(
+                  String? result = await pickDirectoryPath(
                     linuxOptions: const LinuxOptions(lockParentWindow: true),
                   );
 

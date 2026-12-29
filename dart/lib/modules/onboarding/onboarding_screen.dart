@@ -20,6 +20,7 @@ import 'package:yuri_reader/modules/onboarding/providers/onboarding_state_provid
 import 'package:mangayomi_core/modules/library/providers/file_scanner.dart';
 import 'package:yuri_reader/modules/widgets/tv_pill.dart';
 import 'package:mangayomi_core/utils/error_toast.dart';
+import 'package:mangayomi_core/utils/file_picker_directory.dart';
 import 'package:mangayomi_core/utils/local_directory_access.dart';
 import 'package:yuri_reader/providers/data_dir_choice_provider.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
@@ -426,7 +427,7 @@ class _OnboardingScreenState extends ConsumerState<_OnboardingBody>
   Future<void> _addLocalFolder() async {
     final path =
         await LocalDirectoryAccess.pickDirectory() ??
-        await FilePicker.getDirectoryPath(
+        await pickDirectoryPath(
           linuxOptions: const LinuxOptions(lockParentWindow: true),
         );
     if (path == null || !mounted) return;
