@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
@@ -8,11 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:yuri_reader/main.dart';
 import 'package:mangayomi_core/modules/more/settings/general/providers/general_state_provider.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
 import 'package:mangayomi_core/services/http/m_client.dart';
 import 'package:mangayomi_core/utils/constant.dart';
+import 'package:mangayomi_core/utils/app_globals.dart';
 import 'package:mangayomi_core/utils/global_style.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
@@ -90,7 +89,8 @@ class _MangaWebViewState extends ConsumerState<MangaWebView> {
   void _closeDesktopWebview() {
     if (_webviewClosed) return;
     _webviewClosed = true;
-    _desktopWebview?.close();
+    final webview = _desktopWebview;
+    if (webview != null) unawaited(webview.close());
   }
 
   /// Pops this route at most once and stops the cookie poll.
@@ -109,40 +109,41 @@ class _MangaWebViewState extends ConsumerState<MangaWebView> {
       ua = null;
     }
     if (Platform.isLinux) {
-      // The plugin's own title bar is a second Flutter engine, and tearing it
-      // down when the window closes crashes the app, so it is turned off here
-      // and the in-app toolbar above drives the window instead. Opened as a
-      // child of this window and centred on it, so size it to cover the area
-      // below the toolbar.
+      // The controls live in this screen rather than in the webview window,
+      // so the native title bar carries no browser controls. Opened centred
+      // and sized to cover the area below the toolbar.
       final size = MediaQuery.sizeOf(context);
       _desktopWebview = await WebviewWindow.create(
         configuration: CreateConfiguration(
           title: widget.title,
-          titleBarHeight: 0,
+          titleBar: const TitleBarOptions(
+            showNavigation: false,
+            showReload: false,
+            showTitle: false,
+            showHost: false,
+          ),
           windowWidth: (size.width - 64).round(),
           windowHeight: (size.height - 180).round(),
         ),
       );
-      final navigating = _desktopWebview!.isNavigating;
-      navigating.addListener(() {
-        if (mounted) setState(() => _progress = navigating.value ? 0 : 1);
-      });
-      _desktopWebview!.setOnHistoryChangedCallback((canGoBack, canGoForward) {
-        if (mounted) {
-          setState(() {
-            _canGoback = canGoBack;
-            _canGoForward = canGoForward;
-          });
-        }
+      final navigation = _desktopWebview!.navigationState;
+      navigation.addListener(() {
+        if (!mounted) return;
+        final state = navigation.value;
+        setState(() {
+          _progress = state.isLoading ? 0 : 1;
+          _canGoback = state.canGoBack;
+          _canGoForward = state.canGoForward;
+        });
       });
 
       _cookieTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
         try {
           final cookieList = await _desktopWebview!.getAllCookies();
           final ua =
-              await _desktopWebview!.evaluateJavaScript(
+              (await _desktopWebview!.evaluateJavaScript(
                 "navigator.userAgent",
-              ) ??
+              ))?.toString() ??
               "";
           final cookie = cookieList
               .map((e) => "${e.name}=${e.value}")
@@ -151,26 +152,23 @@ class _MangaWebViewState extends ConsumerState<MangaWebView> {
           // wherever the window has navigated to since.
           await MClient.setCookie(widget.url, ua, null, cookie: cookie);
           // location.href is the main frame's URL; the plugin's URL requests
-          // also include iframes (ads, captchas). Results come back
-          // JSON-encoded on Linux, quotes included.
+          // also include iframes (ads, captchas).
           final href = await _desktopWebview!.evaluateJavaScript(
             "location.href",
           );
-          final url = href == null ? null : jsonDecode(href) as String;
+          final url = href?.toString();
           if (mounted && url != null && url != 'about:blank' && url != _url) {
             setState(() => _url = url);
           }
         } catch (_) {}
       });
-      _desktopWebview!
-        ..setBrightness(Brightness.dark)
-        ..launch(widget.url)
-        ..onClose.whenComplete(() {
-          // The native window has already closed itself; mark it so dispose()
-          // doesn't try to close it again, then pop this route once.
-          _webviewClosed = true;
-          _popWebviewRoute();
-        });
+      _desktopWebview!.onClose.whenComplete(() {
+        // The native window has already closed itself; mark it so dispose()
+        // doesn't try to close it again, then pop this route once.
+        _webviewClosed = true;
+        _popWebviewRoute();
+      });
+      unawaited(_desktopWebview!.launch(widget.url));
     } else {
       browser = MyInAppBrowser(
         context: context,
@@ -362,7 +360,7 @@ class _MangaWebViewState extends ConsumerState<MangaWebView> {
                           }
                         } else if (value == 3) {
                           if (Platform.isLinux) {
-                            WebviewWindow.clearAll();
+                            unawaited(WebviewWindow.clearAll());
                           } else {
                             CookieManager.instance().deleteAllCookies();
                           }
