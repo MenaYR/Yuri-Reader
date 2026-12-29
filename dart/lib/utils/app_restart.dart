@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi_core/services/m_extension_server.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -64,16 +63,9 @@ Future<bool> confirmAndRestart(
     debugPrint('[AppRestart] could not stop Yuri-Sync: $e');
   }
 
-  if (Platform.isAndroid) {
-    try {
-      await const MethodChannel(
-        'com.mena.yurireader.restart',
-      ).invokeMethod('restartApp');
-    } catch (e) {
-      debugPrint('[AppRestart] native restart failed: $e');
-    }
-    return true;
-  }
+  // Android does not need a process restart: the database is app-private and
+  // the changed leaf is already applied, so the confirmation above is enough.
+  if (Platform.isAndroid) return true;
 
   if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
     try {

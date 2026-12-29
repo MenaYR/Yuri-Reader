@@ -447,15 +447,16 @@ Future<void> clearPendingMangayomiImport() async {
 }
 
 /// Choice (a) of the first-run data-directory offer: import the live Mangayomi
-/// database into a fresh Yuri-Reader folder. The live database is the
-/// Mangayomi one, so it is snapshotted, the data directory is switched, and
-/// the import runs after the restart. When already on Yuri-Reader the snapshot
-/// is imported immediately.
+/// database into a fresh Yuri-Reader folder. On Android the database is
+/// app-private, so the external legacy database is read directly and imported
+/// immediately after switching the leaf (no restart needed). On desktop the
+/// live database is the Mangayomi one, so it is snapshotted, the data directory
+/// is switched, and the import runs after the restart. When already on
+/// Yuri-Reader the snapshot is imported immediately.
 Future<void> startOnboardingImportIntoYuriReader(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  Map<String, dynamic>? backup;
   if (Platform.isAndroid) {
     // On Android the live database is Yuri-Reader's own fresh app-private DB.
     // The Mangayomi library lives only in the legacy shared database folder.
@@ -470,16 +471,21 @@ Future<void> startOnboardingImportIntoYuriReader(
       return;
     }
     if (!context.mounted) return;
-    backup = await _readExternalMangayomiBackup(context, dbFile);
+    final backup = await _readExternalMangayomiBackup(context, dbFile);
     if (backup == null) return;
-  } else {
-    try {
-      backup = _backupFromIsar(isar);
-    } catch (e, s) {
-      debugPrint('[MangayomiImport] could not stage the library import: $e\n$s');
-      if (context.mounted) botToast('Could not prepare the import: $e');
-      return;
-    }
+    StorageProvider.setDataDirectory('Yuri-Reader');
+    await clearPendingMangayomiImport();
+    if (!context.mounted) return;
+    await performMangayomiFolderImport(context, ref, backup);
+    return;
+  }
+  final Map<String, dynamic> backup;
+  try {
+    backup = _backupFromIsar(isar);
+  } catch (e, s) {
+    debugPrint('[MangayomiImport] could not stage the library import: $e\n$s');
+    if (context.mounted) botToast('Could not prepare the import: $e');
+    return;
   }
   try {
     await writePendingMangayomiImport(backup);

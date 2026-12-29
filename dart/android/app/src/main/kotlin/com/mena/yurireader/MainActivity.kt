@@ -8,8 +8,6 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 import io.flutter.embedding.android.FlutterFragmentActivity
 import androidx.core.content.FileProvider
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -122,52 +120,6 @@ class MainActivity: FlutterFragmentActivity() {
                 }
             }
         }
-
-        // Restart after a data-directory change. Relaunch the launch intent in
-        // a fresh task and then exit this process, so the next start reads the
-        // new marker before any database opens.
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "com.mena.yurireader.restart",
-            StandardMethodCodec.INSTANCE
-        ).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "restartApp" -> {
-                    restartApp()
-                    result.success(null)
-                }
-                else -> {
-                    result.notImplemented()
-                }
-            }
-        }
-    }
-
-    private fun restartApp() {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-        if (intent != null) {
-            intent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            )
-            val pendingIntent = PendingIntent.getActivity(
-                this,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val triggerAt = System.currentTimeMillis() + 400
-            // setExact needs SCHEDULE_EXACT_ALARM on Android 12+; fall back to
-            // an inexact alarm when it is not granted.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                alarmManager.canScheduleExactAlarms()
-            ) {
-                alarmManager.setExact(AlarmManager.RTC, triggerAt, pendingIntent)
-            } else {
-                alarmManager.set(AlarmManager.RTC, triggerAt, pendingIntent)
-            }
-        }
-        Runtime.getRuntime().exit(0)
     }
 
     // Reports whether this is an Android TV / leanback device. Used by the

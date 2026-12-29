@@ -460,9 +460,9 @@ List<String> _getBackupFrequencyList(BuildContext context) {
   ];
 }
 
-/// Switches the data directory between Yuri-Reader and Mangayomi. A change is
-/// only applied on the next launch, so it is confirmed with a restart rather
-/// than closing the app silently.
+/// Switches the data directory between Yuri-Reader and Mangayomi. On Android
+/// the database is app-private and does not depend on the leaf, so the change
+/// applies immediately. Desktop needs a restart, so it is confirmed first.
 Future<void> _showDataDirectoryDialog(
   BuildContext context,
   WidgetRef ref,
@@ -509,6 +509,12 @@ Future<void> _showDataDirectoryDialog(
   );
   if (selected == null || !context.mounted) return;
   if (selected == StorageProvider.dataDirLeaf) return;
+  if (Platform.isAndroid) {
+    StorageProvider.setDataDirectory(selected);
+    // Refresh the tile subtitle without a provider round-trip.
+    (context as Element).markNeedsBuild();
+    return;
+  }
   await confirmAndRestart(
     context,
     ref,
