@@ -178,9 +178,13 @@ install(TARGETS subsampling_scale_image_view
   LIBRARY DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
-# Install the Yuri-Sync binary next to the executable
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../assets/yuri-sync/yuri-sync" DESTINATION "${CMAKE_INSTALL_PREFIX}"
-  COMPONENT Runtime PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+# Install the Yuri-Sync binary next to the executable. A fresh checkout has
+# no built sidecar yet; the app still runs without it, with tracking off.
+set(YURI_SYNC_BINARY "${CMAKE_CURRENT_SOURCE_DIR}/../assets/yuri-sync/yuri-sync")
+if(EXISTS "${YURI_SYNC_BINARY}")
+  install(FILES "${YURI_SYNC_BINARY}" DESTINATION "${CMAKE_INSTALL_PREFIX}"
+    COMPONENT Runtime PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+endif()
 
 foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
   install(FILES "${bundled_library}"

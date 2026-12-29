@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### [2026-12-29]
+
+#### Fixed
+- A fresh Linux development build starts even before the tracker helper has
+  been built, with tracking off instead of failing to build
+
 ## Version 0.8.1
 
 ### [2026-12-29]
