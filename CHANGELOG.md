@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### [2026-12-30]
+
+#### Fixed
+- The browser picker lists the user's installed browsers inside the Flatpak
+  and opens the chosen one through the host
+
 ## Version 0.8.2
 
 ### [2026-12-29]

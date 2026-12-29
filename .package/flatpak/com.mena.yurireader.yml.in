@@ -17,6 +17,9 @@ finish-args:
   # The local-library feature reads and writes folders the user chooses, so the
   # home filesystem is the smallest grant that keeps that core feature working.
   - --filesystem=home
+  # The chosen external browser is a host application; launching it goes
+  # through the host's gtk-launch.
+  - --talk-name=org.freedesktop.Flatpak
 modules:
   - name: yurireader
     buildsystem: simple
