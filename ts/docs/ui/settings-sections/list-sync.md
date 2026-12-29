@@ -43,14 +43,16 @@ lists are read from wears the red `Main`. Every other signed-in service wears
 on also carries the red `X`.
 
 When a tile's state line carries `Here`, that word is a link on four tiles:
-MAL, ANILIST, KITSU and SIMKL. Only AniList can finish a sign-in. Its link
-opens AniList's own page in the browser, the page comes back on a port the
-program named, and the program trades the code it carries for the token; the
-tile then says `Signing in…` until the page reads the services again. MAL,
-Kitsu and Simkl answer with the program's one-line refusal, which replaces that
-tile's state line until the next read. Shikimori, MangaBaka and AnimeOshi have
-no link at all: the word there is plain text and the tile only reports what the
-program says.
+MAL, ANILIST, KITSU and SIMKL. AniList and MyAnimeList can finish a sign-in.
+AniList's link opens AniList's own page in the browser, the page comes back on
+a port the program named, and the program trades the code it carries for the
+token. MyAnimeList's link opens in an in-app sign-in page, the app catches the
+return to malsync's address before that page loads, and the program trades the
+code and its own one-time verifier for the token. In both cases the tile says
+`Signing in…` until the page reads the services again. Kitsu and Simkl answer
+with the program's one-line refusal, which replaces that tile's state line
+until the next read. Shikimori, MangaBaka and AnimeOshi have no link at all: the
+word there is plain text and the tile only reports what the program says.
 
 The `X` forgets that one service: it asks first, then drops the program's login
 for it, and the tile redraws as the service now answers. The gear, the close
@@ -77,12 +79,13 @@ sync, so the row is drawn with a switch that cannot be turned on, and the words
 MAL-Sync's list sync is a whole-list operation: one service is the master and
 the others are brought in line with it. The app's page has no master-versus-copy
 mode to choose. The master is the service the tracking settings name, and
-signing in to AniList names it there. `Sync` writes the entries that differ,
-with the value the page marks as the one it would leave; it never rewrites an
-entry that already agrees and never replaces a list with another copy of itself.
+signing in to AniList or MyAnimeList names it there. `Sync` writes the entries
+that differ, with the value the page marks as the one it would leave; it never
+rewrites an entry that already agrees and never replaces a list with another
+copy of itself.
 
-Only AniList has a sign-in that finishes in the app. MyAnimeList, Kitsu and
-Simkl offer a `Here` that answers with the program's refusal, and Shikimori,
+AniList and MyAnimeList have sign-ins that finish in the app. Kitsu and Simkl
+offer a `Here` that answers with the program's refusal, and Shikimori,
 MangaBaka and AnimeOshi have no link at all. A login any of them already holds
 is only reported, and the `X` can drop it on the four tiles that offer one.
 

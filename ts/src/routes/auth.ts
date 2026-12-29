@@ -110,13 +110,33 @@ function anilistClient(): { id: string; secret: string } {
 /// moment an answer is taken, so one value cannot be used twice.
 const pendingStates: Record<string, string> = {};
 
+/// MyAnimeList's public client, the one MAL-Sync itself signs in with. Its
+/// code grant uses PKCE and needs no secret: the app makes the challenge, opens
+/// MyAnimeList's sign-in in its own web view and catches the return before
+/// that page loads.
+const malClientId = '10093a3f9f0174b6b5577c40e9accdae';
+const malReturn = 'https://malsync.moe/mal/oauth';
+const malAuthorizeUrl = 'https://myanimelist.net/v1/oauth2/authorize';
+const malTokenUrl = 'https://myanimelist.net/v1/oauth2/token';
+const malChallengeChars =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+
+/// One PKCE verifier: 50 characters from [malChallengeChars]. MyAnimeList
+/// accepts the plain challenge method, where the verifier is sent as the
+/// challenge too.
+function malVerifier(): string {
+  const bytes = crypto.randomBytes(50);
+  let value = '';
+  for (const byte of bytes) value += malChallengeChars[byte % malChallengeChars.length];
+  return value;
+}
+
 /// The services this bridge cannot finish a sign-in for, and the one line that
-/// says why. None of them can be worked around here: MyAnimeList and Kitsu read
-/// their sign-in out of a request the app cannot make without a secret it does
-/// not hold, and Simkl, Shikimori and Mangabaka send the browser back to their
-/// own page or to malsync's rather than to this app.
+/// says why. None of them can be worked around here: Kitsu reads its sign-in
+/// out of a request the app cannot make without a secret it does not hold, and
+/// Simkl, Shikimori and Mangabaka send the browser back to their own page or to
+/// malsync's rather than to this app.
 const refusedSignIns: Record<string, string> = {
-  mal: 'MyAnimeList needs an app secret this bridge does not hold, so it cannot sign in here.',
   kitsu: 'Kitsu needs an app secret this bridge does not hold, so it cannot sign in here.',
   simkl: 'Simkl sends the browser back to Simkl instead of this app, so it cannot sign in here.',
   shikimori:
@@ -124,6 +144,10 @@ const refusedSignIns: Record<string, string> = {
   mangabaka:
     'Mangabaka sends the browser back to malsync instead of this app, so it cannot sign in here.',
 };
+
+/// The PKCE verifier saved for a MyAnimeList sign-in that has not come back
+/// yet, dropped with the one-time value when the answer arrives.
+const pendingMalVerifiers: Record<string, string> = {};
 
 /// What the app opens and listens for when a reader presses a service's `Here`.
 ///
@@ -148,6 +172,22 @@ export function handleAuthBegin(params: Record<string, unknown>): Record<string,
       '&response_type=code' +
       `&state=${state}`;
     return { provider, url, port: anilistPort, state };
+  }
+
+  if (provider === 'mal') {
+    const state = crypto.randomBytes(16).toString('hex');
+    const challenge = malVerifier();
+    pendingStates[provider] = state;
+    pendingMalVerifiers[provider] = challenge;
+    const url =
+      `${malAuthorizeUrl}` +
+      '?response_type=code' +
+      `&client_id=${malClientId}` +
+      `&state=${state}` +
+      `&code_challenge=${challenge}` +
+      '&code_challenge_method=plain' +
+      `&redirect_uri=${encodeURIComponent(malReturn)}`;
+    return { provider, url, redirectUri: malReturn, state };
   }
 
   const refusal = refusedSignIns[provider];
@@ -268,6 +308,71 @@ export async function exchangeAniListCode(
   return { token: null, error: anilistRefusal(answered.body, answered.status) };
 }
 
+/// MyAnimeList's token answer, as the request itself saw it.
+export interface MalTokenAnswer {
+  status: number;
+  body: unknown;
+}
+
+export type MalTokenPost = (fields: Record<string, string>) => Promise<MalTokenAnswer>;
+
+async function postMalToken(fields: Record<string, string>): Promise<MalTokenAnswer> {
+  const response = await axios.post(malTokenUrl, new URLSearchParams(fields).toString(), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    validateStatus: () => true,
+  });
+  let body: unknown = response.data;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      // An answer that is not JSON is shown as the text it is, if anything.
+    }
+  }
+  return { status: response.status, body };
+}
+
+/// Exchanges the code from MyAnimeList's return address for its token, using
+/// the PKCE verifier made when the sign-in started. No secret is involved:
+/// MyAnimeList's public client accepts the verifier as proof of the same app.
+export async function exchangeMalCode(
+  code: string,
+  verifier: string,
+  post: MalTokenPost = postMalToken,
+): Promise<{ token: string | null; refreshToken: string | null; error: string | null }> {
+  let answered: MalTokenAnswer;
+  try {
+    answered = await post({
+      grant_type: 'authorization_code',
+      client_id: malClientId,
+      code,
+      code_verifier: verifier,
+      redirect_uri: malReturn,
+    });
+  } catch (error) {
+    const line = error instanceof Error && error.message ? error.message : String(error);
+    return { token: null, refreshToken: null, error: line };
+  }
+
+  const body =
+    answered.body && typeof answered.body === 'object'
+      ? (answered.body as Record<string, unknown>)
+      : {};
+  const token =
+    typeof body.access_token === 'string' && body.access_token ? body.access_token : null;
+  const refreshToken =
+    typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : null;
+  if (token) return { token, refreshToken, error: null };
+
+  const line = (value: unknown) => (typeof value === 'string' && value ? value : null);
+  const sentence =
+    line(body.error_description) ||
+    line(body.message) ||
+    line(body.error) ||
+    `MyAnimeList refused the sign-in (HTTP ${answered.status}).`;
+  return { token: null, refreshToken: null, error: sentence };
+}
+
 /// The account the service itself names for the sign-in just stored. It is the
 /// service's own "who am I" call, so the name and picture are that account's.
 async function accountBehind(mode: string): Promise<{ name: string | null; picture: string | null }> {
@@ -304,17 +409,42 @@ export async function handleAuthComplete(
   const refusal = (error: string) => ({ provider, status: 'error', name: null, picture: null, error });
 
   if (!providerModes[provider]) throw new Error(`Unknown provider: ${provider}`);
-  if (provider !== 'anilist') return refusal('Only AniList can finish a sign-in in this app.');
+  if (provider !== 'anilist' && provider !== 'mal') {
+    return refusal('This service cannot finish a sign-in in this app.');
+  }
 
+  const service = provider === 'mal' ? 'MyAnimeList' : 'AniList';
   const expected = pendingStates[provider];
-  if (!expected) return refusal('No sign-in to AniList was started from this app.');
+  if (!expected) return refusal(`No sign-in to ${service} was started from this app.`);
   delete pendingStates[provider];
+  const verifier = pendingMalVerifiers[provider];
+  delete pendingMalVerifiers[provider];
   if (state !== expected) {
     return refusal('The sign-in came back for a request this app did not make.');
   }
   const answered = addressValue(callbackUrl, 'state');
   if (answered !== null && answered !== expected) {
     return refusal('The sign-in came back for a request this app did not make.');
+  }
+
+  if (provider === 'mal') {
+    if (!verifier) {
+      return refusal('No sign-in to MyAnimeList was started from this app.');
+    }
+    const code = addressValue(callbackUrl, 'code');
+    if (!code) return refusal('MyAnimeList came back without its code.');
+    const exchanged = await exchangeMalCode(code, verifier);
+    if (!exchanged.token) {
+      return refusal(exchanged.error || 'MyAnimeList refused the sign-in.');
+    }
+    storeSignIn(provider, exchanged.token, exchanged.refreshToken ?? undefined);
+    try {
+      const account = await accountBehind('MAL');
+      return { provider, status: 'ok', name: account.name, picture: account.picture, error: null };
+    } catch (error) {
+      const line = error instanceof Error && error.message ? error.message : String(error);
+      return { provider, status: 'ok', name: null, picture: null, error: line };
+    }
   }
 
   const code = anilistSignInCode(callbackUrl);

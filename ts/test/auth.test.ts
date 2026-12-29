@@ -85,11 +85,63 @@ test('no sign-in address handed out belongs to another program', () => {
   assert.equal(url.searchParams.get('response_type'), 'code');
   assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost:43824/success?code=1337');
 
-  for (const provider of ['mal', 'kitsu', 'simkl', 'shikimori', 'mangabaka']) {
+  for (const provider of ['kitsu', 'simkl', 'shikimori', 'mangabaka']) {
     const answer = auth.handleAuthGetUrl({ provider });
     assert.equal(answer.url, undefined, `${provider} still hands out an address`);
     assert.equal(typeof answer.error, 'string', `${provider} says no line`);
   }
+});
+
+test('MyAnimeList sign-in uses its public client and returns to the address the app watches', () => {
+  const begun = auth.handleAuthBegin({ provider: 'mal' });
+  const url = new URL(String(begun.url));
+  assert.equal(url.origin + url.pathname, 'https://myanimelist.net/v1/oauth2/authorize');
+  assert.equal(url.searchParams.get('client_id'), '10093a3f9f0174b6b5577c40e9accdae');
+  assert.equal(url.searchParams.get('response_type'), 'code');
+  assert.equal(url.searchParams.get('state'), begun.state);
+  assert.equal(url.searchParams.get('code_challenge_method'), 'plain');
+  assert.ok((url.searchParams.get('code_challenge') ?? '').length >= 43);
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://malsync.moe/mal/oauth');
+  assert.equal(begun.redirectUri, 'https://malsync.moe/mal/oauth');
+  assert.equal(begun.port, undefined);
+});
+
+test('MyAnimeList sign-in with a state this app did not send is refused', async () => {
+  const begun = auth.handleAuthBegin({ provider: 'mal' });
+  const answer = await auth.handleAuthComplete({
+    provider: 'mal',
+    callbackUrl: 'https://malsync.moe/mal/oauth?code=abc&state=wrong',
+    state: begun.state,
+  });
+  assert.equal(answer.status, 'error');
+  assert.equal(answer.error, 'The sign-in came back for a request this app did not make.');
+});
+
+test('MyAnimeList code is exchanged with its PKCE verifier, and a refusal keeps its sentence', async () => {
+  const asked: Record<string, string>[] = [];
+  const accepted = await auth.exchangeMalCode('answered', 'challenge-value', async (fields) => {
+    asked.push(fields);
+    return {
+      status: 200,
+      body: { access_token: 'the-token', refresh_token: 'the-refresh', expires_in: 3600 },
+    };
+  });
+  assert.equal(accepted.token, 'the-token');
+  assert.equal(accepted.refreshToken, 'the-refresh');
+  assert.equal(accepted.error, null);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].grant_type, 'authorization_code');
+  assert.equal(asked[0].client_id, '10093a3f9f0174b6b5577c40e9accdae');
+  assert.equal(asked[0].code, 'answered');
+  assert.equal(asked[0].code_verifier, 'challenge-value');
+  assert.equal(asked[0].redirect_uri, 'https://malsync.moe/mal/oauth');
+
+  const refused = await auth.exchangeMalCode('a-spent-code', 'challenge-value', async () => ({
+    status: 400,
+    body: { error: 'invalid_request', message: 'The authorization code has expired.' },
+  }));
+  assert.equal(refused.token, null);
+  assert.equal(refused.error, 'The authorization code has expired.');
 });
 
 test('the code is the answer AniList adds to the registered return address', () => {

@@ -23,6 +23,8 @@
   because a window component was missing
 - The Linux bundle now carries the media libraries it was built against, so
   the released app starts on machines without the newest system media packages
+- MyAnimeList sign-in works in List Sync: its sign-in page opens inside the app
+  and finishes there instead of refusing with a missing-secret message
 
 ## Version 0.8.1
 

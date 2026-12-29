@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:yuri_reader/models/list_sync_update.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_cards.dart';
 import 'package:yuri_reader/modules/malsync/malsync_provider_tile.dart';
+import 'package:yuri_reader/modules/malsync/malsync_sign_in_webview.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
 import 'package:yuri_reader/services/browser_callback.dart';
@@ -309,18 +310,34 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
     }
 
     final url = _line(begin['url']);
-    final port = (begin['port'] as num?)?.toInt();
     final state = _line(begin['state']);
-    if (url == null || port == null || state == null) {
-      _notice(name, '${_label(name)} cannot sign in here.');
-      return;
+    final redirectUri = _line(begin['redirectUri']);
+    final String? callback;
+    if (redirectUri != null) {
+      if (url == null || state == null) {
+        _notice(name, '${_label(name)} cannot sign in here.');
+        return;
+      }
+      if (!mounted) return;
+      callback = await MalSyncSignInWebView.open(
+        context,
+        url: url,
+        redirectUri: redirectUri,
+        limit: _signInLimit,
+        title: 'Sign in to ${_label(name)}',
+      );
+    } else {
+      final port = (begin['port'] as num?)?.toInt();
+      if (url == null || port == null || state == null) {
+        _notice(name, '${_label(name)} cannot sign in here.');
+        return;
+      }
+      callback = await BrowserCallback.wait(
+        url: url,
+        port: port,
+        limit: _signInLimit,
+      );
     }
-
-    final callback = await BrowserCallback.wait(
-      url: url,
-      port: port,
-      limit: _signInLimit,
-    );
     if (callback == null) {
       _signInFailed(_label(name));
       return;
