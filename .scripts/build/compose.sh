@@ -56,6 +56,7 @@ transform_app_file() {
           sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
             -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
             -e 's/Mangayomi Forked/YuriReader/g' \
+            -e 's/Mangayomi F/YuriReader/g' \
             -e 's/mangayomi forked/yurireader/g' \
             -e 's/mangayomi/yurireader/g' \
             -e 's/Mangayomi/YuriReader/g' \
@@ -68,6 +69,7 @@ transform_app_file() {
           sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
             -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
             -e 's/Mangayomi Forked/YuriReader/g' \
+            -e 's/Mangayomi F/YuriReader/g' \
             -e 's/mangayomi forked/yurireader/g' \
             -e 's/mangayomi/yurireader/g' \
             -e 's/Mangayomi/YuriReader/g' \
@@ -93,6 +95,7 @@ transform_app_file() {
         -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
         -e 's/mangayomi_rust/yuri_reader_rust/g' \
         -e 's/Mangayomi Forked/YuriReader/g' \
+        -e 's/Mangayomi F/YuriReader/g' \
         -e 's/mangayomi forked/yurireader/g' \
         -e 's/mangayomi/yurireader/g' \
         -e 's/Mangayomi/YuriReader/g' \
@@ -166,6 +169,7 @@ find "$OUT" -type f \
     -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
     -e 's/mangayomi_rust/yuri_reader_rust/g' \
     -e 's/Mangayomi Forked/YuriReader/g' \
+    -e 's/Mangayomi F/YuriReader/g' \
     -e 's/mangayomi forked/yurireader/g' \
     -e 's/mangayomi/yurireader/g' \
     -e 's/Mangayomi/YuriReader/g' \
@@ -174,7 +178,8 @@ find "$OUT" -type f \
 # ios/macos display-name files (the fork renamed these, kept the rest as-is)
 sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
   -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
-  -e 's/Mangayomi Forked/YuriReader/g' -e 's/mangayomi forked/yurireader/g' \
+  -e 's/Mangayomi Forked/YuriReader/g' -e 's/Mangayomi F/YuriReader/g' \
+  -e 's/mangayomi forked/yurireader/g' \
   -e 's/mangayomi/yurireader/g' -e 's/Mangayomi/YuriReader/g' \
   "$OUT/ios/Runner/Info.plist" \
   "$OUT/macos/Runner/Configs/AppInfo.xcconfig" \

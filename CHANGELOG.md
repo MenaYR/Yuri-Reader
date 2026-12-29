@@ -10,6 +10,8 @@
   still starts if Node is not installed
 - The About page leaves space under its last row so the bottom labels no
   longer touch the window edge
+- The desktop window title, app name and package display names show YuriReader
+  without the stray F left over from the old fork name
 
 ## Version 0.8.1
 
