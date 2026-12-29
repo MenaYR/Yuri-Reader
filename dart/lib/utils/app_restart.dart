@@ -49,6 +49,10 @@ Future<bool> confirmAndRestart(
     }
   }
 
+  // Android does not need a process restart: the database is app-private and
+  // the changed leaf is already applied, so the confirmation above is enough.
+  if (Platform.isAndroid) return true;
+
   // exit(0) below skips dispose(), so both services have to be stopped here:
   // without it the extension server's JVM and the Yuri-Sync child survive the
   // app and the next run reuses a stale process.
@@ -62,10 +66,6 @@ Future<bool> confirmAndRestart(
   } catch (e) {
     debugPrint('[AppRestart] could not stop Yuri-Sync: $e');
   }
-
-  // Android does not need a process restart: the database is app-private and
-  // the changed leaf is already applied, so the confirmation above is enough.
-  if (Platform.isAndroid) return true;
 
   if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
     try {
