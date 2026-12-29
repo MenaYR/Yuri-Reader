@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## Version 0.8.1
+
+### [2026-12-29]
+
+#### Added
+- MAL-Sync now runs inside the app on Android, so tracking works without a
+  separate helper
+
+#### Changed
+- The bundled reader follows the fork's newest release: the source browser
+  and the library each keep their own cover size
+- On Android, changing the data folder or importing a Mangayomi library takes
+  effect right away instead of asking for a restart
+
+#### Fixed
+- The Android release app opens instead of closing during startup
+- The first-run Mangayomi import reads the shared Mangayomi library, appears
+  only when that library is available, and imports into Yuri-Reader in one step
+- Sources keep working after an import or a data folder change instead of
+  showing a connection error until the app is reopened
+
 ## Version 0.8.0
 
 ### [2026-12-16]
