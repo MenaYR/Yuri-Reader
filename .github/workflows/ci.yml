@@ -2,7 +2,8 @@
 name: ci
 
 # Pure CI: verifies the composed app analyzes cleanly on every human push to
-# dev. It never builds and never touches a release: a release is made by
+# dev, and verifies the tracker bridge when a human moves the malsync pin.
+# It never builds and never touches a release: a release is made by
 # release.yml (and release-bot.yml), whose own gates decide. Bot commits
 # are skipped (see the job condition below) because they are built, released
 # and verified by the workflow that pushed them.
@@ -45,3 +46,58 @@ jobs:
 
       - name: Analyze
         run: ./entry.sh analyze --no-fatal-infos --no-fatal-warnings
+
+  tracker:
+    # A human moving the malsync pin gets the bridge checked against it. Bot
+    # pushes do not create push events and are skipped here too; the bot tests
+    # the bridge itself before pushing.
+    if: github.event.head_commit.author.name != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Check whether the malsync pin changed
+        id: pin
+        run: |
+          set -euo pipefail
+          before="${{ github.event.before }}"
+          after="${{ github.event.after }}"
+          changed=false
+          if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${before}^{commit}" 2>/dev/null; then
+            if ! git diff --quiet "$before" "$after" -- ts/vendor/malsync; then
+              changed=true
+            fi
+          else
+            # First push or rewritten history: compare with the commit's parent.
+            parent="$(git rev-parse --verify -q "${after}^" || true)"
+            if [ -z "$parent" ]; then
+              [ -n "$(git ls-tree "$after" -- ts/vendor/malsync)" ] && changed=true
+            elif ! git diff --quiet "$parent" "$after" -- ts/vendor/malsync; then
+              changed=true
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the malsync pin
+        if: steps.pin.outputs.changed == 'true'
+        run: git submodule update --init ts/vendor/malsync
+
+      - name: Setup Node 24
+        if: steps.pin.outputs.changed == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+
+      - name: Verify the tracker bridge
+        if: steps.pin.outputs.changed == 'true'
+        working-directory: ts
+        run: |
+          set -euo pipefail
+          npm ci
+          npm test
