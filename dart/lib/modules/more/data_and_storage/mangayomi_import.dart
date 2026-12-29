@@ -42,10 +42,11 @@ String? mangayomiSourcePath() {
   return p.join(parent, 'Mangayomi');
 }
 
-/// Whether an existing Mangayomi data folder is present that can be imported.
+/// Whether an existing Mangayomi database is present that can be imported.
 bool mangayomiSourceExists() {
   final source = mangayomiSourcePath();
-  return source != null && Directory(source).existsSync();
+  if (source == null) return false;
+  return File(p.join(source, 'databases', 'mangayomiDb.isar')).existsSync();
 }
 
 /// Whether the existing Mangayomi data folder has downloads to bring over.
@@ -175,6 +176,29 @@ Future<bool> importMangayomiLibrary(
     return false;
   }
 
+  if (!context.mounted) return false;
+  final backup = await _readExternalMangayomiBackup(context, dbFile);
+  if (backup == null || !context.mounted) return false;
+  final restored = await performMangayomiFolderImport(context, ref, backup);
+  final skipped = backup['extensions_skipped'] as int? ?? 0;
+  if (restored && skipped > 0 && context.mounted) {
+    // `onlyOne: false` so this does not replace the import result toast.
+    botToast(
+      'Could not read $skipped of the extensions; add the missing ones again '
+      'from the repository list.',
+      onlyOne: false,
+    );
+  }
+  return restored;
+}
+
+/// Reads the library from an existing Mangayomi database file by copying it and
+/// its lock file to a temp directory, opening it as a foreign Isar environment
+/// and snapping it into a backup map. Returns null after reporting the error.
+Future<Map<String, dynamic>?> _readExternalMangayomiBackup(
+  BuildContext context,
+  File dbFile,
+) async {
   Map<String, dynamic>? backup;
   Isar? foreign;
   Directory? temp;
@@ -205,7 +229,7 @@ Future<bool> importMangayomiLibrary(
         'incompatible version: $e',
       );
     }
-    return false;
+    return null;
   } finally {
     if (foreign != null) {
       try {
@@ -222,19 +246,7 @@ Future<bool> importMangayomiLibrary(
       }
     }
   }
-
-  if (!context.mounted) return false;
-  final restored = await performMangayomiFolderImport(context, ref, backup);
-  final skipped = backup['extensions_skipped'] as int? ?? 0;
-  if (restored && skipped > 0 && context.mounted) {
-    // `onlyOne: false` so this does not replace the import result toast.
-    botToast(
-      'Could not read $skipped of the extensions; add the missing ones again '
-      'from the repository list.',
-      onlyOne: false,
-    );
-  }
-  return restored;
+  return backup;
 }
 
 /// Recursively merges the Mangayomi downloads, mpv and local folders into the
@@ -443,8 +455,34 @@ Future<void> startOnboardingImportIntoYuriReader(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  Map<String, dynamic>? backup;
+  if (Platform.isAndroid) {
+    // On Android the live database is Yuri-Reader's own fresh app-private DB.
+    // The Mangayomi library lives only in the legacy shared database folder.
+    final source = mangayomiSourcePath();
+    final dbFile = source == null
+        ? null
+        : File(p.join(source, 'databases', 'mangayomiDb.isar'));
+    if (dbFile == null || !await dbFile.exists()) {
+      if (context.mounted) {
+        botToast('No Mangayomi database was found to import.');
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    backup = await _readExternalMangayomiBackup(context, dbFile);
+    if (backup == null) return;
+  } else {
+    try {
+      backup = _backupFromIsar(isar);
+    } catch (e, s) {
+      debugPrint('[MangayomiImport] could not stage the library import: $e\n$s');
+      if (context.mounted) botToast('Could not prepare the import: $e');
+      return;
+    }
+  }
   try {
-    await writePendingMangayomiImport(_backupFromIsar(isar));
+    await writePendingMangayomiImport(backup);
   } catch (e, s) {
     debugPrint('[MangayomiImport] could not stage the library import: $e\n$s');
     if (context.mounted) botToast('Could not prepare the import: $e');

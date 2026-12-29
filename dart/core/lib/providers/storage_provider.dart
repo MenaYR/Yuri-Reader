@@ -64,8 +64,24 @@ class StorageProvider {
   static bool get dataDirChoiceRequired {
     final parent = _cachedParentPath;
     if (parent == null || _markerPresent) return false;
-    return Directory(path.join(parent, 'Mangayomi')).existsSync() &&
-        !Directory(path.join(parent, 'Yuri-Reader')).existsSync();
+    if (!Directory(path.join(parent, 'Mangayomi')).existsSync() ||
+        Directory(path.join(parent, 'Yuri-Reader')).existsSync()) {
+      return false;
+    }
+    // A modern Mangayomi install keeps its database app-private, so on Android
+    // the shared folder may only hold mpv files. Offer the library import only
+    // when the legacy shared database is actually there.
+    if (Platform.isAndroid) {
+      return File(
+        path.join(
+          parent,
+          'Mangayomi',
+          'databases',
+          'mangayomiDb.isar',
+        ),
+      ).existsSync();
+    }
+    return true;
   }
 
   /// Data directory name: the cached choice when one was made, otherwise
