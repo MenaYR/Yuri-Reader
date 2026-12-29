@@ -12,6 +12,8 @@
   longer touch the window edge
 - The desktop window title, app name and package display names show YuriReader
   without the stray F left over from the old fork name
+- The Linux app opens again with the new engine instead of stopping at launch
+  because a window component was missing
 
 ## Version 0.8.1
 
