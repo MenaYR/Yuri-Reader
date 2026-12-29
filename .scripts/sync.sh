@@ -158,6 +158,57 @@ if [ "$up_to_date" = 0 ]; then
 fi
 
 # --- yuri-sync sidecar -----------------------------------------------------
+# The tracker is compiled, not checked in: a fresh checkout has no desktop
+# binary and no Android JS bundle. Build whichever one this target needs when
+# it is missing or older than the tracker sources, so `entry.sh run` works
+# straight from a clone. The build products stay in ts/dist and are reused.
+TS_DIR="$ROOT/ts"
+TS_OUT="$TS_DIR/dist"
+if [ -n "${YR_ENSURE_TRACKER:-}" ]; then
+  tracker_sources_newer_than() {
+    [ ! -e "$1" ] && return 0
+    [ -n "$(find "$TS_DIR/src" "$TS_DIR/vendor/malsync" \
+      "$TS_DIR/build-ts.js" "$TS_DIR/build-node.js" \
+      "$TS_DIR/package.json" "$TS_DIR/package-lock.json" \
+      -type f -newer "$1" -print -quit 2>/dev/null)" ]
+  }
+  case "$TARGET" in
+    windows) PKG_TARGET="node22-win-x64";   PKG_NAME="yuri-sync-win.exe" ;;
+    macos)   PKG_TARGET="node22-macos-x64"; PKG_NAME="yuri-sync-macos" ;;
+    android) PKG_TARGET="";                  PKG_NAME="" ;;
+    *)       PKG_TARGET="node22-linux-x64"; PKG_NAME="yuri-sync-linux" ;;
+  esac
+  need_node_bundle=""
+  tracker_sources_newer_than "$TS_OUT/nodejs-project/dist/src/server.js" &&
+    need_node_bundle=1
+  PKG_OUT=""
+  need_pkg_binary=""
+  if [ -n "$PKG_TARGET" ]; then
+    PKG_OUT="$TS_OUT/binaries/$PKG_NAME"
+    tracker_sources_newer_than "$PKG_OUT" && need_pkg_binary=1
+  fi
+  if [ -n "$need_node_bundle" ] || [ -n "$need_pkg_binary" ]; then
+    if command -v npm >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+      if [ ! -d "$TS_DIR/node_modules" ] ||
+        [ "$TS_DIR/package-lock.json" -nt "$TS_DIR/node_modules/.package-lock.json" ]; then
+        echo "sync: installing tracker dependencies" >&2
+        (cd "$TS_DIR" && npm ci --no-audit --no-fund)
+      fi
+      echo "sync: building the tracker bridge" >&2
+      (cd "$TS_DIR" && npm run build >/dev/null)
+      if [ -n "$need_node_bundle" ]; then
+        (cd "$TS_DIR" && npm run build:node >/dev/null)
+      fi
+      if [ -n "$need_pkg_binary" ]; then
+        mkdir -p "$TS_OUT/binaries"
+        (cd "$TS_DIR" && ./node_modules/.bin/pkg --fallback-to-source \
+          --targets "$PKG_TARGET" --output "$PKG_OUT" dist/src/server.js >/dev/null)
+      fi
+    else
+      echo "warning: Node 20+ is needed to build the tracker bridge; tracking will be off" >&2
+    fi
+  fi
+fi
 # android has a pattern of its own: the desktop build cannot run on a phone, so
 # it must not be resolved to the linux one. Nothing matches today, and a target
 # with no binary simply ships none.
@@ -178,8 +229,11 @@ if [ -n "$PKG_BIN" ] && [ -f "$PKG_BIN" ]; then
     chmod +x "$DEST"
   fi
 else
-  # The app still runs without it; only the tracker bridge is dead.
-  echo "warning: no ts/dist/binaries binary matching $GLOB - the tracker bridge will not work" >&2
+  # Android runs the bundled JS server instead of a desktop executable.
+  if [ "$TARGET" != "android" ]; then
+    # The app still runs without it; only the tracker bridge is dead.
+    echo "warning: no ts/dist/binaries binary matching $GLOB - the tracker bridge will not work" >&2
+  fi
 fi
 
 # --- Android in-app Node tracker files -------------------------------------

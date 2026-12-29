@@ -106,6 +106,14 @@ case "$args" in
   *--profile*) MODE="profile" ;;
 esac
 
+# Building, running or otherwise preparing the app also needs the tracker
+# bridge; when its output is missing, sync.sh builds it from the tracker
+# sources. Only tree-reading commands such as analyze and pub get skip it.
+case "${1:-}" in
+  analyze|pub|dart|--simulate-prebuild) ;;
+  *) export YR_ENSURE_TRACKER=1 ;;
+esac
+
 # One command at a time in this checkout: preparing the tree wipes it, so a
 # second command starting while the first builds would delete the files it is
 # building from. The lock covers the whole command, and it is re-taken through

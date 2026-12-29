@@ -5,8 +5,9 @@
 ### [2026-12-29]
 
 #### Fixed
-- A fresh Linux development build starts even before the tracker helper has
-  been built, with tracking off instead of failing to build
+- A fresh development build now prepares the tracker bridge automatically
+  instead of leaving tracking broken until it is built by hand, and the app
+  still starts if Node is not installed
 
 ## Version 0.8.1
 
