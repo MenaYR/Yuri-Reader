@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+## Version 0.8.2
+
 ### [2026-12-29]
+
+#### Changed
+- The bundled reader refreshed to the fork's newest release, which supports
+  the current extension format; on desktop, update the Extension Server from
+  Settings > Browse > Extension Server to load newer extensions
 
 #### Fixed
 - A fresh development build now prepares the tracker bridge automatically
