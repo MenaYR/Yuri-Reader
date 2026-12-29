@@ -36,31 +36,47 @@ mkdir -p "$libdir"
 # Without the file, fall back to the curated desktop list.
 runtime_libs="${FLATPAK_RUNTIME_LIBS:-}"
 copied=()
+# Libraries the media stack links that may be newer than the host's copy.
+# These must ship in the standalone bundle even when the Flatpak runtime
+# already provides them, or a host with an older distribution fails to start.
+force_bundle_base() {
+  case "$1" in
+    libavcodec.so*|libavformat.so*|libavutil.so*|libavfilter.so*|libavdevice.so*|libswresample.so*|libswscale.so*|libpostproc.so*|libxml2.so*) return 0 ;;
+  esac
+  return 1
+}
+is_curated_skipped() {
+  case "$1" in
+    libglib-2.0*|libgobject-2.0*|libgio-2.0*|libgmodule-2.0*|libgthread-2.0*) return 0 ;;
+    libgst*|libgtk*|libgdk*|libpango*|libcairo*|libatk*|libgraphene*) return 0 ;;
+    libharfbuzz*|libfontconfig*|libfreetype*|libfribidi*|libexpat*) return 0 ;;
+    libwayland*|libX*|libxcb*|libxkbcommon*|libgbm*|libdrm*|libepoxy*|libEGL*|libGL*|libvulkan*|libva*|libvdpau*) return 0 ;;
+    libpulse*|libasound*|libpipewire*|libsndfile*) return 0 ;;
+    libdbus-1*|libsystemd*|libselinux*|libmount*|libblkid*|libuuid*) return 0 ;;
+    libffi*|libpcre*|libgcrypt*|libgpg-error*|libcrypto*|libssl*|libcurl*|libnghttp2*) return 0 ;;
+    libsqlite3*|libicu*|liborc*|libgudev*|libudev*) return 0 ;;
+  esac
+  return 1
+}
 copy_closure() {
-  local lib="$1" base dep
+  local lib="$1" base dep force="${2:-0}"
   base="$(basename "$lib")"
   if [ -e "$libdir/$base" ]; then return 0; fi
+  if force_bundle_base "$base"; then force=1; fi
   case "$base" in
     libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libnsl.so*|libgcc_s.so*|libstdc++.so*|ld-linux*) return 0 ;;
   esac
-  if [ -n "$runtime_libs" ] && [ -f "$runtime_libs" ]; then
+  if [ "$force" = 1 ]; then
+    if is_curated_skipped "$base"; then return 0; fi
+  elif [ -n "$runtime_libs" ] && [ -f "$runtime_libs" ]; then
     if grep -qxF "$base" "$runtime_libs"; then return 0; fi
   else
-    case "$base" in
-      libglib-2.0*|libgobject-2.0*|libgio-2.0*|libgmodule-2.0*|libgthread-2.0*) return 0 ;;
-      libgst*|libgtk*|libgdk*|libpango*|libcairo*|libatk*|libgraphene*) return 0 ;;
-      libharfbuzz*|libfontconfig*|libfreetype*|libfribidi*|libexpat*) return 0 ;;
-      libwayland*|libX*|libxcb*|libxkbcommon*|libgbm*|libdrm*|libepoxy*|libEGL*|libGL*|libvulkan*|libva*|libvdpau*) return 0 ;;
-      libpulse*|libasound*|libpipewire*|libsndfile*) return 0 ;;
-      libdbus-1*|libsystemd*|libselinux*|libmount*|libblkid*|libuuid*) return 0 ;;
-      libffi*|libpcre*|libgcrypt*|libgpg-error*|libcrypto*|libssl*|libcurl*|libnghttp2*) return 0 ;;
-      libsqlite3*|libxml2*|libicu*|liborc*|libgudev*|libudev*) return 0 ;;
-    esac
+    if is_curated_skipped "$base"; then return 0; fi
   fi
   cp -L "$lib" "$libdir/$base"
   copied+=("$libdir/$base")
   while read -r dep; do
-    case "$dep" in /*) copy_closure "$dep" ;; esac
+    case "$dep" in /*) copy_closure "$dep" "$force" ;; esac
   done < <(ldd "$lib" 2>/dev/null | awk '/=> \//{print $3}')
   return 0
 }

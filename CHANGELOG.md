@@ -21,6 +21,8 @@
   without the stray F left over from the old fork name
 - The Linux app opens again with the new engine instead of stopping at launch
   because a window component was missing
+- The Linux bundle now carries the media libraries it was built against, so
+  the released app starts on machines without the newest system media packages
 
 ## Version 0.8.1
 
