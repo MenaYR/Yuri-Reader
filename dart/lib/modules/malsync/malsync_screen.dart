@@ -430,7 +430,13 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
       // The bridge's one common failure here is having no login at all, and
       // that is fixed on the list sync page, so send the user there rather
       // than leaving them with a message and a retry.
-      final needsLogin = detail.contains('not logged in');
+      final detailText = detail.toLowerCase();
+      final needsLogin =
+          detailText.contains('not logged in') ||
+          detailText.contains('not authenticated') ||
+          detailText.contains('user_token_failed') ||
+          detailText.contains('no token') ||
+          detailText.contains('unauthorized');
       final service = MalSyncStyle.serviceName(_service);
       return _MalSyncMessage(
         icon: needsLogin ? Icons.link_off : Icons.cloud_off,

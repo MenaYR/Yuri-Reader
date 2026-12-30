@@ -48,10 +48,10 @@ export interface JsonRpcError {
 /// is one - and an empty message reaches the app as a bare "Exception:".
 function errorMessage(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
-  if (error.message) return error.message;
-  if (error.name === 'NotAutenticatedError') {
+  if (error.name === 'NotAutenticatedError' || error.name === 'TokenExpiredError') {
     return 'not logged in to the tracking service';
   }
+  if (error.message) return error.message;
   return error.name;
 }
 
