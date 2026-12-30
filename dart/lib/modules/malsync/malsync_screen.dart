@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:yuri_reader/modules/malsync/malsync_entry_screen.dart';
+import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_settings_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -428,7 +428,7 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
     if (_error != null) {
       final detail = _error!.replaceFirst(RegExp(r'^Exception: '), '');
       // The bridge's one common failure here is having no login at all, and
-      // that is fixed in the tracking settings, so send the user there rather
+      // that is fixed on the list sync page, so send the user there rather
       // than leaving them with a message and a retry.
       final needsLogin = detail.contains('not logged in');
       final service = MalSyncStyle.serviceName(_service);
@@ -438,12 +438,19 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
             ? (service.isEmpty ? 'Not signed in' : 'Not signed in to $service')
             : 'Could not load the list',
         detail: needsLogin
-            ? 'Sign in${service.isEmpty ? '' : ' to $service'} under Tracking, '
+            ? 'Sign in${service.isEmpty ? '' : ' to $service'} in List Sync, '
                   'and the tracked list fills up.'
             : detail,
         action: ('Try again', _load),
         secondAction: needsLogin
-            ? ('Open tracking settings', () async => context.push('/track'))
+            ? ('Open List Sync', () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MalSyncListSyncScreen(),
+                  ),
+                );
+                if (mounted) await _load();
+              })
             : null,
       );
     }
