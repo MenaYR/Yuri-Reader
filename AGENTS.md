@@ -31,6 +31,7 @@ first and only when the overlay or the upstream pin changed:
   agent that created it: delete it when you are done, never touch another
   agent's.
 - `flutter clean` is refused by the entry point: it deletes the Rust build cache and forces a full rebuild.
+- for android, either do `run`, or if `build` explicit declare the architecture.
 
 Requirements, per platform: Flutter stable and Rust installed through **rustup**
 (the plugin builder calls `rustup`; a distro cargo fails). Linux also needs
