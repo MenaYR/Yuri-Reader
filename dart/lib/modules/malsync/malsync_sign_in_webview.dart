@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:mangayomi_core/utils/app_globals.dart';
 
-/// Runs a sign-in that has to come back to another site's address instead of
-/// a local port: the page is opened in a web view the app controls, and the
-/// first navigation to [redirectUri] is caught before that site loads.
+/// Runs a sign-in whose answer returns to another site's address: the page is
+/// opened in a web view the app controls, and the first navigation to
+/// [redirectUri], the address the bridge named, is caught before that site
+/// loads.
 ///
 /// Linux has no in-app embedded web view here, so it opens the plugin's own
 /// window and reads the address it is on; every other platform uses the
@@ -96,7 +97,10 @@ class MalSyncSignInWebView {
         if (href.startsWith(redirectUri) && !done.isCompleted) {
           done.complete(href);
         }
-      } catch (_) {}
+      } catch (_) {
+        // The page may still be loading or the window may already be closing;
+        // the next tick tries again until the timeout or close completes.
+      }
     });
 
     try {
@@ -155,6 +159,7 @@ class _SignInWebViewPageState extends State<_SignInWebViewPage> {
           return NavigationActionPolicy.ALLOW;
         },
         onLoadStart: (controller, url) => _check(url),
+        onLoadStop: (controller, url) => _check(url),
         onUpdateVisitedHistory: (controller, url, isReload) => _check(url),
       ),
     );

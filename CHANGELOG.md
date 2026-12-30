@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### [2026-12-31]
+
+#### Changed
+- AniList sign-in in List Sync now opens and finishes inside the app's web
+  view like MyAnimeList, without an external browser
+
 ### [2026-12-30]
 
 #### Fixed

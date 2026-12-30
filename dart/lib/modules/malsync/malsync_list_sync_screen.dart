@@ -9,7 +9,6 @@ import 'package:yuri_reader/modules/malsync/malsync_provider_tile.dart';
 import 'package:yuri_reader/modules/malsync/malsync_sign_in_webview.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
-import 'package:yuri_reader/services/browser_callback.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 
 /// MAL-Sync's list sync page, in its own `settings-list-sync.vue` order: the
@@ -22,9 +21,10 @@ import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 /// that is not signed in, or refuses, is that tile's text and never an error
 /// screen, and a tile asks nothing of any service on its own.
 ///
-/// A sign-in is the same division: the program decides what the browser is sent
-/// to and what its answer must carry, the app opens that address and waits on
-/// the port it named, and the program then takes the address, keeps the sign-in
+/// A sign-in is the same division: the program decides what the web view is
+/// sent to and what its return address must be, the app opens that address in
+/// an in-app web view and waits for the return to the redirect address the
+/// program named, and the program then takes the address, keeps the sign-in
 /// and says who it is. No address, secret or stored login is read here.
 ///
 /// The top bar is the popup's `nav-bar.vue`: the bookmark, the search field,
@@ -89,11 +89,11 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
 
   /// How long a sign-in may stay unanswered before the page stops waiting.
   ///
-  /// The wait is on a browser and on a local port the program named, which
-  /// that program's own helper allows five minutes for, so a window closed
-  /// straight after the tap would leave the page waiting with nothing to show.
-  /// The page therefore puts its own shorter limit on the same wait, the same
-  /// for every service it can sign in to.
+  /// The wait is on the in-app web view the program points at, which its own
+  /// helper allows five minutes for, so a window closed straight after the tap
+  /// would leave the page waiting with nothing to show. The page therefore puts
+  /// its own shorter limit on the same wait, the same for every service it can
+  /// sign in to.
   static const _signInLimit = Duration(seconds: 90);
 
   @override
@@ -260,14 +260,14 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
 
   /// A tile's `Here`: the whole sign-in, in the order the program hands out.
   ///
-  /// The program decides what the browser is sent to, the port its answer comes
-  /// back on and the one-time value that answer must carry. The app opens that
-  /// address in the browser it is set to, waits on that port, and hands the
-  /// address back; the program reads and keeps the sign-in. A service the
-  /// program cannot sign in to answers with the sentence its tile shows in
-  /// place of a state line.
+  /// The program decides what the web view is sent to, the redirect address its
+  /// answer comes back on and the one-time value that answer must carry. The
+  /// app opens that address in the in-app web view, catches the return to that
+  /// redirect address and hands it back; the program reads and keeps the
+  /// sign-in. A service the program cannot sign in to answers with the sentence
+  /// its tile shows in place of a state line.
   ///
-  /// A browser that never comes back stops the wait at the page's own limit
+  /// A web view that never comes back stops the wait at the page's own limit
   /// instead of leaving the tile saying `Signing in…` until the program's
   /// helper times out minutes later.
   Future<void> _signIn(String name) async {
@@ -280,8 +280,8 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
     try {
       await _signInThroughBridge(name).timeout(_signInLimit);
     } on TimeoutException {
-      // The browser may still come back, but its port was released with the
-      // wait, so tapping `Here` again starts a fresh one.
+      // The web view is closed with the wait, so tapping `Here` again starts a
+      // fresh one.
       _signInFailed(_label(name));
     } catch (error) {
       debugPrint('[MalsyncListSync] $name sign-in failed: $error');
@@ -296,8 +296,8 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
     }
   }
 
-  /// The three steps the program and the browser take, in order: what to open,
-  /// the answer it comes back on, and who is signed in now.
+  /// The three steps the program and the web view take, in order: what to open,
+  /// the address it comes back on, and who is signed in now.
   Future<void> _signInThroughBridge(String name) async {
     final provider = _bridgeName(name);
     final begin = await YuriSyncService().authBegin(provider);
@@ -312,32 +312,18 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
     final url = _line(begin['url']);
     final state = _line(begin['state']);
     final redirectUri = _line(begin['redirectUri']);
-    final String? callback;
-    if (redirectUri != null) {
-      if (url == null || state == null) {
-        _notice(name, '${_label(name)} cannot sign in here.');
-        return;
-      }
-      if (!mounted) return;
-      callback = await MalSyncSignInWebView.open(
-        context,
-        url: url,
-        redirectUri: redirectUri,
-        limit: _signInLimit,
-        title: 'Sign in to ${_label(name)}',
-      );
-    } else {
-      final port = (begin['port'] as num?)?.toInt();
-      if (url == null || port == null || state == null) {
-        _notice(name, '${_label(name)} cannot sign in here.');
-        return;
-      }
-      callback = await BrowserCallback.wait(
-        url: url,
-        port: port,
-        limit: _signInLimit,
-      );
+    if (url == null || state == null || redirectUri == null) {
+      _notice(name, '${_label(name)} cannot sign in here.');
+      return;
     }
+    if (!mounted) return;
+    final callback = await MalSyncSignInWebView.open(
+      context,
+      url: url,
+      redirectUri: redirectUri,
+      limit: _signInLimit,
+      title: 'Sign in to ${_label(name)}',
+    );
     if (callback == null) {
       _signInFailed(_label(name));
       return;
