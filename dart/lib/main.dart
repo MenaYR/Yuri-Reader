@@ -570,8 +570,8 @@ class _MyAppState extends ConsumerState<MyApp>
           // stopped here: without it its JVM survives the app, and the next run
           // reuses that stale server and breaks with a broken pipe.
           MExtensionServerPlatform(ref)
-              .stopServer()
-              .timeout(const Duration(seconds: 2), onTimeout: () {})
+              .stopServerForExit()
+              .timeout(const Duration(milliseconds: 750), onTimeout: () {})
               .whenComplete(() => exit(0));
         }
       default:

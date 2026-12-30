@@ -217,6 +217,22 @@ class MExtensionServerPlatform {
     }
   }
 
+  /// Stops the desktop extension server without waiting for the plugin's full
+  /// shutdown loop, which polls the JVM for up to five seconds on Linux. It
+  /// sends the same stop signal by pid and returns immediately; a process that
+  /// needs a moment to exit is cleaned up on the next launch.
+  Future<void> stopServerForExit() async {
+    if (!Platform.isLinux) {
+      await stopServer();
+      return;
+    }
+    try {
+      await _killLeftoverServer(_baseUrl);
+    } catch (error) {
+      debugPrint('[ExtensionServer] could not stop the server for exit: $error');
+    }
+  }
+
   Future<bool> checkLocalServer() async =>
       _iosActiveBaseUrl != null && await _check(_iosActiveBaseUrl!);
 
