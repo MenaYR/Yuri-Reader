@@ -39,19 +39,18 @@ that order, whether or not this app has a sign-in for them. Each shows the state
 line the tracker program reports for that service, word for word, and the size
 of the service's list, or `??` when there is no answer to show. The service the
 lists are read from wears the red `Main`. Every other signed-in service wears
-`Mirror`, and a signed-in service among the four tiles the app offers a sign-in
-on also carries the red `X`.
+`Mirror` and the red `X` that signs it out, and every tile's `Here` starts its
+service's sign-in.
 
-When a tile's state line carries `Here`, that word is a link on four tiles:
-MAL, ANILIST, KITSU and SIMKL. MyAnimeList and AniList both complete their
-sign-in inside the app's web view: the link opens the service's own page there,
-the app catches the return to malsync's address the program named before that
-page loads, and the program trades the code it carries (and, for MyAnimeList,
-its own one-time verifier) for the token. In both cases the tile says
-`Signing in…` until the page reads the services again. Kitsu and Simkl answer
-with the program's one-line refusal, which replaces that tile's state line
-until the next read. Shikimori, MangaBaka and AnimeOshi have no link at all: the
-word there is plain text and the tile only reports what the program says.
+All seven sign in inside the app's web view. MAL, ANILIST, SHIKI, SIMKL,
+MANGABAKA and ANIMEOSHI open the service's own page there: the app catches the
+return to the redirect address the program named before that page loads, and
+the program trades what it carries (and, for MyAnimeList, its own one-time
+verifier) for the token. Kitsu instead shows MAL-Sync's own login form in the
+same web view; the app reads the email and password when the form's button is
+pressed and hands them back without putting them in an address. In every case
+the tile says `Signing in…` until the page reads the services again, and after
+sign-in the selected sync mode is the service that was just signed in.
 
 The `X` forgets that one service: it asks first, then drops the program's login
 for it, and the tile redraws as the service now answers. The gear, the close
@@ -78,15 +77,15 @@ sync, so the row is drawn with a switch that cannot be turned on, and the words
 MAL-Sync's list sync is a whole-list operation: one service is the master and
 the others are brought in line with it. The app's page has no master-versus-copy
 mode to choose. The master is the service the tracking settings name, and
-signing in to AniList or MyAnimeList names it there. `Sync` writes the entries
-that differ, with the value the page marks as the one it would leave; it never
-rewrites an entry that already agrees and never replaces a list with another
-copy of itself.
+signing in to a service names it there. `Sync` writes the entries that differ,
+with the value the page marks as the one it would leave; it never rewrites an
+entry that already agrees and never replaces a list with another copy of itself.
 
-AniList and MyAnimeList have sign-ins that finish in the app's web view. Kitsu
-and Simkl offer a `Here` that answers with the program's refusal, and Shikimori,
-MangaBaka and AnimeOshi have no link at all. A login any of them already holds
-is only reported, and the `X` can drop it on the four tiles that offer one.
+The Sync Mode setting in MAL-Sync settings still lists all seven services,
+including ones without a login. The account block above it follows MAL-Sync:
+when the selected service has no login it shows `Please authenticate Here`
+instead of `Logout`, and `Here` opens that service's sign-in in the app's web
+view; once signed in the block shows the account and `Logout`.
 
 MAL-Sync's page also has a section listing the titles a service is missing. This
 page draws no such section, so the number of items to sync can count an entry

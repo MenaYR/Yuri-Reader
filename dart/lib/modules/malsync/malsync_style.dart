@@ -10,14 +10,12 @@ abstract final class MalSyncStyle {
   // ---- Palette ---------------------------------------------------------
 
   /// Body text: `#333333` light, white dark.
-  static Color text(BuildContext context) => _dark(context)
-      ? Colors.white
-      : const Color(0xFF333333);
+  static Color text(BuildContext context) =>
+      _dark(context) ? Colors.white : const Color(0xFF333333);
 
   /// Fainter text: `#828282` light, `#afafaf` dark.
-  static Color lightText(BuildContext context) => _dark(context)
-      ? const Color(0xFFAFAFAF)
-      : const Color(0xFF828282);
+  static Color lightText(BuildContext context) =>
+      _dark(context) ? const Color(0xFFAFAFAF) : const Color(0xFF828282);
 
   /// Their primary, unchanged between themes.
   static const primary = Color(0xFF4C8FF2);
@@ -60,8 +58,7 @@ abstract final class MalSyncStyle {
     6: Color(0xFFBB6BD9),
   };
 
-  static Color stateColor(int state) =>
-      stateColors[state] ?? stateColors[0]!;
+  static Color stateColor(int state) => stateColors[state] ?? stateColors[0]!;
 
   // ---- Spacing and size ------------------------------------------------
 
@@ -133,13 +130,13 @@ abstract final class MalSyncStyle {
   }
 
   /// The outlined surface their buttons, fields and dropdowns are drawn on.
-  static BoxDecoration control(BuildContext context, {double radius = controlRadius}) {
+  static BoxDecoration control(
+    BuildContext context, {
+    double radius = controlRadius,
+  }) {
     return BoxDecoration(
       color: foreground(context),
-      border: Border.all(
-        color: backdrop(context),
-        width: controlBorderWidth,
-      ),
+      border: Border.all(color: backdrop(context), width: controlBorderWidth),
       borderRadius: BorderRadius.circular(radius),
     );
   }
@@ -159,9 +156,12 @@ abstract final class MalSyncStyle {
       case 'SIMKL':
         return 'Simkl';
       case 'SHIKI':
+      case 'SHIKIMORI':
         return 'Shikimori';
       case 'MANGABAKA':
         return 'MangaBaka';
+      case 'ANIMEOSHI':
+        return 'AnimeOshi';
       case '':
         return '';
       default:

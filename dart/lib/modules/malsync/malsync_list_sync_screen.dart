@@ -22,10 +22,11 @@ import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 /// screen, and a tile asks nothing of any service on its own.
 ///
 /// A sign-in is the same division: the program decides what the web view is
-/// sent to and what its return address must be, the app opens that address in
-/// an in-app web view and waits for the return to the redirect address the
-/// program named, and the program then takes the address, keeps the sign-in
-/// and says who it is. No address, secret or stored login is read here.
+/// sent to and what its return address must be (or, for Kitsu, hands the form
+/// page to show), the app opens that in an in-app web view and waits for the
+/// return to the redirect address or for the form answer, and the program then
+/// takes it, keeps the sign-in and says who it is. No address, secret or
+/// stored login is read here.
 ///
 /// The top bar is the popup's `nav-bar.vue`: the bookmark, the search field,
 /// the gear and the close glyph. The app's own navigation is kept - the close,
@@ -82,10 +83,17 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
   /// services again. It is the program's sentence, not this page's.
   final Map<String, String> _notices = {};
 
-  /// The services the program has a sign-in for, by the name a tile spells.
-  /// The rest of their page's seven are read but never signed in to from here,
-  /// so their tiles stay plain.
-  static const _signInServices = {'MAL', 'ANILIST', 'KITSU', 'SIMKL'};
+  /// Every service their page has a tile for, by the name a tile spells: all
+  /// seven carry both `Here` and the sign-out `X`.
+  static const _signInServices = {
+    'MAL',
+    'ANILIST',
+    'KITSU',
+    'MANGABAKA',
+    'SIMKL',
+    'SHIKI',
+    'ANIMEOSHI',
+  };
 
   /// How long a sign-in may stay unanswered before the page stops waiting.
   ///
@@ -165,8 +173,8 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
       count: (entry['count'] as num?)?.toInt(),
       signingIn: _signingIn.contains(name),
       notice: _notices[name],
-      // Only the four services the program has a sign-in for carry both words,
-      // and a tile that has neither stays plain.
+      // All seven services carry both words; a tile that has neither stays
+      // plain.
       onSignIn: canSignIn ? () => unawaited(_signIn(name)) : null,
       onSignOut: canSignIn ? () => _confirmSignOut(name) : null,
     );
@@ -261,11 +269,11 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
   /// A tile's `Here`: the whole sign-in, in the order the program hands out.
   ///
   /// The program decides what the web view is sent to, the redirect address its
-  /// answer comes back on and the one-time value that answer must carry. The
-  /// app opens that address in the in-app web view, catches the return to that
-  /// redirect address and hands it back; the program reads and keeps the
-  /// sign-in. A service the program cannot sign in to answers with the sentence
-  /// its tile shows in place of a state line.
+  /// answer comes back on and the one-time value that answer must carry, or
+  /// hands over Kitsu's form page. The app shows it in the in-app web view and
+  /// hands the answer back; the program reads and keeps the sign-in. A service
+  /// the program cannot sign in to answers with the sentence its tile shows in
+  /// place of a state line.
   ///
   /// A web view that never comes back stops the wait at the page's own limit
   /// instead of leaving the tile saying `Signing in…` until the program's
@@ -296,48 +304,35 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
     }
   }
 
-  /// The three steps the program and the web view take, in order: what to open,
-  /// the address it comes back on, and who is signed in now.
+  /// The sign-in steps, shared with the settings screen: what to open, the
+  /// address or form it answers with, and who is signed in now.
   Future<void> _signInThroughBridge(String name) async {
     final provider = _bridgeName(name);
-    final begin = await YuriSyncService().authBegin(provider);
-
-    // A service the program cannot sign in to: its sentence is the tile's.
-    final refusal = _line(begin['error']);
-    if (refusal != null) {
-      _notice(name, refusal);
-      return;
-    }
-
-    final url = _line(begin['url']);
-    final state = _line(begin['state']);
-    final redirectUri = _line(begin['redirectUri']);
-    if (url == null || state == null || redirectUri == null) {
-      _notice(name, '${_label(name)} cannot sign in here.');
-      return;
-    }
-    if (!mounted) return;
-    final callback = await MalSyncSignInWebView.open(
+    final answer = await runMalSyncSignIn(
       context,
-      url: url,
-      redirectUri: redirectUri,
-      limit: _signInLimit,
+      provider: provider,
       title: 'Sign in to ${_label(name)}',
+      limit: _signInLimit,
     );
-    if (callback == null) {
+
+    if (answer['closed'] == true) {
       _signInFailed(_label(name));
       return;
     }
 
-    final answer = await YuriSyncService().authComplete(
-      provider: provider,
-      callbackUrl: callback,
-      state: state,
-    );
     // The program's own line says why it would not go through; it is shown as
     // it came rather than replaced with one of this page's.
     final failure = _line(answer['error']);
-    if (failure != null) _signInFailed(_label(name), failure);
+    if (failure != null) {
+      // A refusal from `auth.begin` is the tile's own sentence; a failure at
+      // the end names the service in a message instead.
+      if (answer['begin'] == true) {
+        _notice(name, failure);
+      } else {
+        _signInFailed(_label(name), failure);
+      }
+      return;
+    }
     if (mounted) await _load();
   }
 
@@ -645,11 +640,7 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.search,
-            size: 20,
-            color: MalSyncStyle.lightText(context),
-          ),
+          Icon(Icons.search, size: 20, color: MalSyncStyle.lightText(context)),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(

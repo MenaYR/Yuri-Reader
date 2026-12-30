@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
+import 'package:yuri_reader/modules/malsync/malsync_sign_in_webview.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/utils/cached_network.dart';
@@ -59,7 +60,15 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
         'syncMode',
         'Sync Mode',
         _Kind.choice,
-        options: ['MAL', 'ANILIST', 'KITSU', 'SIMKL', 'SHIKI', 'MANGABAKA'],
+        options: [
+          'MAL',
+          'ANILIST',
+          'KITSU',
+          'SIMKL',
+          'SHIKI',
+          'MANGABAKA',
+          'ANIMEOSHI',
+        ],
         hint: 'Which service the tracked list is read from and written to',
       ),
       _Row('splitTracking', 'Split anime and manga', _Kind.toggle),
@@ -139,9 +148,8 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       debugPrint('[MalsyncSettings] could not save $key: $e');
       if (!mounted) return;
       setState(() => _settings = {..._settings, key: previous});
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save $key: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not save $key: $e')));
     }
   }
 
@@ -159,9 +167,12 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       case 'SIMKL':
         return 'simkl';
       case 'SHIKI':
-        return 'shikimori';
+      case 'SHIKIMORI':
+        return 'shiki';
       case 'MANGABAKA':
         return 'mangabaka';
+      case 'ANIMEOSHI':
+        return 'animeoshi';
       default:
         return null;
     }
@@ -172,6 +183,9 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
   /// sign-in. It stays null while the answer is on its way, and the block draws
   /// the service's own letter until it lands.
   Map<String, dynamic>? _profile;
+
+  /// True while the account block's own sign-in is running.
+  bool _signingIn = false;
 
   /// The service [_profile] answers for. Set before the question is asked, so a
   /// rebuild does not ask again, and a stale answer for another service is
@@ -214,9 +228,8 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     } catch (e) {
       debugPrint('[MalsyncSettings] could not sign out of $provider: $e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not sign out: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not sign out: $e')));
       return;
     }
     if (!mounted) return;
@@ -227,9 +240,45 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       _profile = null;
       _profileProvider = null;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Signed out of $service')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Signed out of $service')));
+  }
+
+  /// Their `Here` on the account block: signs in the selected sync mode's
+  /// service in the app's web view, then reads the settings and the account
+  /// again so the block shows who is signed in.
+  Future<void> _signIn() async {
+    final provider = _provider;
+    if (provider == null || _signingIn) return;
+    final service = MalSyncStyle.serviceName('${_settings['syncMode'] ?? ''}');
+    setState(() => _signingIn = true);
+    Map<String, dynamic> answer;
+    try {
+      answer = await runMalSyncSignIn(
+        context,
+        provider: provider,
+        title: 'Sign in to $service',
+      );
+    } catch (e) {
+      debugPrint('[MalsyncSettings] could not sign in to $provider: $e');
+      answer = {'error': '$e'};
+    }
+    if (!mounted) return;
+    setState(() => _signingIn = false);
+    if (answer['closed'] == true) return;
+    final failure = answer['error'];
+    if (failure != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not sign in: $failure')));
+      return;
+    }
+    // The sign-in may have changed the sync mode, and the account is new:
+    // read the settings, then ask who is signed in again.
+    setState(() {
+      _profile = null;
+      _profileProvider = null;
+    });
+    await _load();
   }
 
   @override
@@ -344,13 +393,17 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
   Widget _buildAccountBlock(String service, Map<String, dynamic>? profile) {
     final name = _text(profile?['name']);
     final picture = _text(profile?['picture']);
+    final provider = _provider;
+    // A landed profile with no name means that service has no login, so their
+    // `Please authenticate Here` prompt takes the place of the sign-out.
+    final needsAuth = profile != null && name == null && provider != null;
     // The first letter of the account's name when the service gave one, else
     // the service's own letter, so the block is never blank.
     final letter = name != null
         ? name.substring(0, 1).toUpperCase()
         : service.isEmpty
-            ? '?'
-            : service.substring(0, 1);
+        ? '?'
+        : service.substring(0, 1);
     return Row(
       children: [
         CircleAvatar(
@@ -385,41 +438,59 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (name != null || _provider != null) ...[
+              if (name != null && provider != null) ...[
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    if (name != null)
-                      Expanded(
-                        child: Text(
-                          service,
-                          style: TextStyle(
-                            color: MalSyncStyle.lightText(context),
-                          ),
+                    Expanded(
+                      child: Text(
+                        service,
+                        style: TextStyle(
+                          color: MalSyncStyle.lightText(context),
                         ),
                       ),
-                    if (_provider != null)
-                      InkWell(
-                        onTap: _logout,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Logout',
-                              style: TextStyle(
-                                color: MalSyncStyle.lightText(context),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              Icons.eject,
-                              size: 18,
+                    ),
+                    InkWell(
+                      onTap: _logout,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Logout',
+                            style: TextStyle(
                               color: MalSyncStyle.lightText(context),
                             ),
-                          ],
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.eject,
+                            size: 18,
+                            color: MalSyncStyle.lightText(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ] else if (needsAuth) ...[
+                const SizedBox(height: 10),
+                Text.rich(
+                  TextSpan(
+                    style: TextStyle(
+                      color: MalSyncStyle.lightText(context),
+                      fontSize: MalSyncStyle.smallText,
+                    ),
+                    children: [
+                      const TextSpan(text: 'Please authenticate '),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: _AuthHereLink(
+                          onTap: _signingIn ? null : () => unawaited(_signIn()),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ],
@@ -558,6 +629,61 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
   }
 }
 
+/// MAL-Sync's `Here` on the account block: a link that starts the selected
+/// service's sign-in, with the same press tint and pointer as their prompt.
+class _AuthHereLink extends StatefulWidget {
+  const _AuthHereLink({required this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  State<_AuthHereLink> createState() => _AuthHereLinkState();
+}
+
+class _AuthHereLinkState extends State<_AuthHereLink> {
+  bool _pressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_pressed == pressed) return;
+    setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = widget.onTap;
+    final color = MalSyncStyle.secondaryText(context);
+    return MouseRegion(
+      cursor: onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: onTap == null ? null : (_) => _setPressed(true),
+        onTapUp: onTap == null ? null : (_) => _setPressed(false),
+        onTapCancel: onTap == null ? null : () => _setPressed(false),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: _pressed
+                ? color.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(MalSyncStyle.miniRadius),
+          ),
+          child: Text(
+            'Here',
+            style: TextStyle(
+              color: color,
+              fontSize: MalSyncStyle.smallText,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A field that only writes on submit, so typing does not hit the bridge on
 /// every keystroke.
 class _MalSyncTextField extends StatefulWidget {
@@ -571,8 +697,9 @@ class _MalSyncTextField extends StatefulWidget {
 }
 
 class _MalSyncTextFieldState extends State<_MalSyncTextField> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initial);
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
 
   @override
   void dispose() {

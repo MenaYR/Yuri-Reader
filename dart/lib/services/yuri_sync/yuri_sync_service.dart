@@ -140,21 +140,27 @@ class YuriSyncService {
   }
 
   /// Finishes the sign-in [authBegin] started: [callbackUrl] is the address the
-  /// browser came back on and [state] the value that came with it.
+  /// web view came back on with [state], or [email] and [password] read out of
+  /// a service's own form (Kitsu), where no callback address is used.
   ///
-  /// The bridge reads the token out of that address, stores it, sets the
-  /// service the lists are read from and answers with the account: `status`,
-  /// `name`, `picture` and, when it would not go through, one line of `error`.
+  /// The bridge keeps the sign-in, sets the service the lists are read from
+  /// and answers with the account: `status`, `name`, `picture` and, when it
+  /// would not go through, one line of `error`.
   Future<Map<String, dynamic>> authComplete({
     required String provider,
-    required String callbackUrl,
     required String state,
+    String? callbackUrl,
+    String? email,
+    String? password,
   }) async {
-    final response = await _call('auth.complete', {
+    final params = <String, dynamic>{
       'provider': provider,
-      'callbackUrl': callbackUrl,
+      'callbackUrl': callbackUrl ?? '',
       'state': state,
-    });
+    };
+    if (email != null) params['email'] = email;
+    if (password != null) params['password'] = password;
+    final response = await _call('auth.complete', params);
     if (response['error'] != null) {
       throw Exception('auth.complete failed: ${response['error']['message']}');
     }

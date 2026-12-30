@@ -24,10 +24,14 @@ something else:
 
 - **Tracking**, **Progress**, **Titles and tags**, each opening a page of
   switches, choices and numbers;
-- **List sync**, which shows each service's list, signs in AniList, the one
-  service it can sign in to, and writes the entries that differ between them;
+- **List sync**, which shows each service's list, signs in all seven services
+  inside the app's web view, and writes the entries that differ between them;
 - **Appearance**, which opens the app's own appearance screen rather than a
   page inside the MAL-Sync screens.
+
+When the selected sync mode's service has no login, the account block shows
+`Please authenticate Here`, and `Here` opens that service's sign-in in the
+app's web view, as MAL-Sync's own prompt does.
 
 A row that cannot be saved puts itself back and says so.
 
