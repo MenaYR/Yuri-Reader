@@ -98,6 +98,11 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
   late final ScrollController _scrollController;
   late final isLocalArchive = widget.manga!.isLocalArchive ?? false;
 
+  /// Keeps the info header (and the MALSync panel in it) alive when the window
+  /// crosses the tablet breakpoint and the header moves between the side
+  /// column and the chapter list, so resizing does not reload the panel.
+  final _infoHeaderKey = GlobalKey();
+
   /// The detail overflow actions, shared by the popup menu off-TV and the
   /// centred TV menu.
   Future<void> _onDetailOverflow(int value) => handleDetailOverflowAction(
@@ -207,6 +212,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
                     height: context.height(1),
                     child: SingleChildScrollView(
                       child: MangaInfoHeader(
+                        key: _infoHeaderKey,
                         manga: widget.manga!,
                         isLocalArchive: isLocalArchive,
                         titleDescription: widget.titleDescription!,
@@ -358,6 +364,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
                                         ],
                                       )
                                     : MangaInfoHeader(
+                                        key: _infoHeaderKey,
                                         manga: widget.manga!,
                                         isLocalArchive: isLocalArchive,
                                         titleDescription:
