@@ -67,13 +67,13 @@ export async function handleMessage(request: JsonRpcRequest): Promise<JsonRpcRes
         break;
 
       case 'auth.getUrl':
-        result = handleAuthGetUrl(params || {});
+        result = await handleAuthGetUrl(params || {});
         break;
       case 'auth.exchange':
         result = handleAuthExchange(params || {});
         break;
       case 'auth.begin':
-        result = handleAuthBegin(params || {});
+        result = await handleAuthBegin(params || {});
         break;
       case 'auth.complete':
         result = await handleAuthComplete(params || {});

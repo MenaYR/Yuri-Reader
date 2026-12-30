@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0
 
 import * as crypto from 'crypto';
-import axios from 'axios';
 import { api } from '../shim/api';
+import {
+  resetJqueryCapture,
+  settleReady,
+  takeCapturedText,
+  takePrependedHtml,
+} from '../shim/jquery';
+import { oauth as malOauth } from '../../vendor/malsync/src/utils/oauth';
+import { anilistOauth } from '../../vendor/malsync/src/anilist/oauth';
 import { getListbyType } from '../../vendor/malsync/src/_provider/listFactory';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 
@@ -10,7 +17,9 @@ import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 /// nothing else. An address that names another program's return cannot be
 /// handed out here: its answer would go to that program rather than to this
 /// app, so no such address is kept.
-export function handleAuthGetUrl(params: Record<string, unknown>): Record<string, unknown> {
+export async function handleAuthGetUrl(
+  params: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   return handleAuthBegin(params);
 }
 
@@ -70,67 +79,6 @@ export function handleAuthExchange(params: Record<string, unknown>): Record<stri
   );
 }
 
-/// AniList's own entry for this app: one client on a computer and one on a
-/// phone, and the same address coming back for both. That address carries a
-/// literal `code` of its own, which is what the app was registered with.
-const anilistReturn = 'http://localhost:43824/success?code=1337';
-const anilistClients = { desktop: '13587', mobile: '13588' };
-/// AniList's own password for each of those clients. A shipped program cannot
-/// keep a secret - anyone who has the program can read it out of it - so this
-/// is not a protected value: it identifies this app to AniList, which refuses
-/// the code-for-token exchange without it.
-const anilistClientSecrets: Record<string, string> = {
-  desktop: 'tJA13cAR2tCCXrJCwwvmwEDbWRoIaahFiJTXToHd',
-  mobile: 'G2fFUiGtgFd60D0lCkhgGKvMmrCfDmZXADQIzWXr',
-};
-/// The literal `code` inside that return address: this app's registration,
-/// never AniList's answer.
-const anilistRegisteredCode = new URL(anilistReturn).searchParams.get('code') || '';
-/// Where a sign-in code is exchanged for the token.
-const anilistTokenUrl = 'https://anilist.co/api/v2/oauth/token';
-/// Where the app has to listen for that address to come back: the port inside
-/// it, so the two can never say different things.
-const anilistPort = Number(new URL(anilistReturn).port);
-
-/// True when this build runs on a computer rather than a phone, which is what
-/// decides which of AniList's two clients a sign-in names.
-function onComputer(): boolean {
-  const platform = `${process.platform}`;
-  return platform !== 'android' && platform !== 'ios';
-}
-
-/// The AniList client this build signs in as, and that client's password.
-function anilistClient(): { id: string; secret: string } {
-  const kind = onComputer() ? 'desktop' : 'mobile';
-  return { id: anilistClients[kind], secret: anilistClientSecrets[kind] };
-}
-
-/// The one-time value each service's last `auth.begin` handed out. Kept per
-/// service, so two sign-ins can never answer for each other, and dropped the
-/// moment an answer is taken, so one value cannot be used twice.
-const pendingStates: Record<string, string> = {};
-
-/// MyAnimeList's public client, the one MAL-Sync itself signs in with. Its
-/// code grant uses PKCE and needs no secret: the app makes the challenge, opens
-/// MyAnimeList's sign-in in its own web view and catches the return before
-/// that page loads.
-const malClientId = '10093a3f9f0174b6b5577c40e9accdae';
-const malReturn = 'https://malsync.moe/mal/oauth';
-const malAuthorizeUrl = 'https://myanimelist.net/v1/oauth2/authorize';
-const malTokenUrl = 'https://myanimelist.net/v1/oauth2/token';
-const malChallengeChars =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-
-/// One PKCE verifier: 50 characters from [malChallengeChars]. MyAnimeList
-/// accepts the plain challenge method, where the verifier is sent as the
-/// challenge too.
-function malVerifier(): string {
-  const bytes = crypto.randomBytes(50);
-  let value = '';
-  for (const byte of bytes) value += malChallengeChars[byte % malChallengeChars.length];
-  return value;
-}
-
 /// The services this bridge cannot finish a sign-in for, and the one line that
 /// says why. None of them can be worked around here: Kitsu reads its sign-in
 /// out of a request the app cannot make without a secret it does not hold, and
@@ -145,232 +93,172 @@ const refusedSignIns: Record<string, string> = {
     'Mangabaka sends the browser back to malsync instead of this app, so it cannot sign in here.',
 };
 
-/// The PKCE verifier saved for a MyAnimeList sign-in that has not come back
-/// yet, dropped with the one-time value when the answer arrives.
-const pendingMalVerifiers: Record<string, string> = {};
+/// Where the vendored MALSync page code expects MyAnimeList and AniList
+/// sign-ins to start and return.
+const malReturn = 'https://malsync.moe/mal/oauth';
+const anilistReturn = 'https://malsync.moe/anilist/oauth';
+
+/// A browser-like `sessionStorage` kept for one sign-in attempt, so the
+/// vendored page code can store its PKCE challenge on start and read it back
+/// when the browser returns.
+class MemorySessionStorage {
+  private values = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    const value = this.values.get(String(key));
+    return value === undefined ? null : value;
+  }
+
+  setItem(key: string, value: string): void {
+    this.values.set(String(key), String(value));
+  }
+
+  removeItem(key: string): void {
+    this.values.delete(String(key));
+  }
+
+  clear(): void {
+    this.values.clear();
+  }
+}
+
+interface SignInAttempt {
+  state: string;
+  sessionStorage: MemorySessionStorage;
+}
+
+/// The one in-progress sign-in per service. Its state is handed to the app and
+/// checked when the app answers, and its sessionStorage is what the vendored
+/// page code left behind.
+const pendingAttempts: Record<string, SignInAttempt> = {};
+
+/// Runs vendored sign-in page code with a simulated page and waits for its
+/// ready callbacks to finish. The page globals are swapped only for the length
+/// of the run, and runs are queued so two sign-ins cannot share them.
+let authQueue: Promise<unknown> = Promise.resolve();
+
+function runInAuthQueue<T>(work: () => Promise<T>): Promise<T> {
+  const run = authQueue.then(work, work);
+  authQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+interface VendorRunResult {
+  settingsWrites: Record<string, any>;
+  prependedHtml: string[];
+  texts: string[];
+}
+
+async function runVendorSignIn(
+  href: string,
+  sessionStorage: MemorySessionStorage,
+  start: () => unknown,
+): Promise<VendorRunResult> {
+  return runInAuthQueue(async () => {
+    const globals = global as any;
+    const previousWindow = globals.window;
+    const previousSessionStorage = globals.sessionStorage;
+    const previousSettingsSet = api.settings.set;
+    const settingsWrites: Record<string, any> = {};
+
+    resetJqueryCapture();
+    const pageWindow = {
+      ...(previousWindow || {}),
+      location: { href },
+      history: { replaceState: () => {} },
+    };
+
+    globals.window = pageWindow;
+    globals.sessionStorage = sessionStorage;
+    api.settings.set = (name: string, value: any): Promise<void> => {
+      settingsWrites[name] = value;
+      return previousSettingsSet.call(api.settings, name, value);
+    };
+
+    try {
+      try {
+        start();
+      } catch (error) {
+        console.error(error);
+      }
+      await settleReady();
+      return {
+        settingsWrites,
+        prependedHtml: takePrependedHtml(),
+        texts: takeCapturedText(),
+      };
+    } finally {
+      api.settings.set = previousSettingsSet;
+      globals.window = previousWindow;
+      globals.sessionStorage = previousSessionStorage;
+    }
+  });
+}
+
+function htmlAttribute(value: string): string {
+  return value.replace(/&amp;/g, '&');
+}
+
+function vendorErrorLine(texts: string[]): string | null {
+  for (let i = texts.length - 1; i >= 0; i -= 1) {
+    const text = texts[i].trim();
+    if (text) return text;
+  }
+  return null;
+}
+
+/// The AniList sign-in address is the vendored provider's own.
+function anilistAuthenticationUrl(): string {
+  interface AniListList {
+    authenticationUrl: string;
+  }
+  const list = getListbyType('ANILIST', [
+    definitions.status.All,
+    'anime',
+  ]) as unknown as AniListList;
+  return list.authenticationUrl;
+}
 
 /// What the app opens and listens for when a reader presses a service's `Here`.
 ///
-/// The address, the port and the one-time value are all decided here: the app
-/// never builds a service's address or holds any part of its own sign-in. A
-/// service this bridge cannot finish answers with a line naming it and nothing
-/// to open, which is the sentence its tile shows.
-export function handleAuthBegin(params: Record<string, unknown>): Record<string, unknown> {
+/// The address, the return and the one-time value are all decided here: the
+/// app never builds a service's address or holds any part of its own sign-in.
+/// A service this bridge cannot finish answers with a line naming it and
+/// nothing to open, which is the sentence its tile shows.
+export async function handleAuthBegin(params: Record<string, unknown>): Promise<Record<string, unknown>> {
   const provider = params.provider as string;
+
+  if (provider === 'mal') {
+    const state = crypto.randomBytes(24).toString('hex');
+    const sessionStorage = new MemorySessionStorage();
+    const run = await runVendorSignIn(malReturn, sessionStorage, () => malOauth());
+    const anchor = run.prependedHtml.find(html => /<a\b/i.test(html)) ?? '';
+    const match = /href="([^"]+)"/i.exec(anchor);
+    if (!match) {
+      throw new Error('MyAnimeList sign-in address was not generated.');
+    }
+    pendingAttempts[provider] = { state, sessionStorage };
+    return {
+      provider,
+      url: htmlAttribute(match[1]),
+      redirectUri: malReturn,
+      state,
+    };
+  }
 
   if (provider === 'anilist') {
     const state = crypto.randomBytes(24).toString('hex');
-    pendingStates[provider] = state;
-    const client = anilistClient();
-    // The code-returning grant: AniList's client for this app is confidential,
-    // so it answers with a code that is exchanged for the token rather than
-    // with the token itself.
-    const url =
-      'https://anilist.co/api/v2/oauth/authorize' +
-      `?client_id=${client.id}` +
-      `&redirect_uri=${encodeURIComponent(anilistReturn)}` +
-      '&response_type=code' +
-      `&state=${state}`;
-    return { provider, url, port: anilistPort, state };
-  }
-
-  if (provider === 'mal') {
-    const state = crypto.randomBytes(16).toString('hex');
-    const challenge = malVerifier();
-    pendingStates[provider] = state;
-    pendingMalVerifiers[provider] = challenge;
-    const url =
-      `${malAuthorizeUrl}` +
-      '?response_type=code' +
-      `&client_id=${malClientId}` +
-      `&state=${state}` +
-      `&code_challenge=${challenge}` +
-      '&code_challenge_method=plain' +
-      `&redirect_uri=${encodeURIComponent(malReturn)}`;
-    return { provider, url, redirectUri: malReturn, state };
+    const url = anilistAuthenticationUrl();
+    pendingAttempts[provider] = { state, sessionStorage: new MemorySessionStorage() };
+    return { provider, url, redirectUri: anilistReturn, state };
   }
 
   const refusal = refusedSignIns[provider];
   if (!refusal) throw new Error(`Unknown provider: ${provider}`);
   return { provider, error: refusal };
-}
-
-/// One value out of the address the browser came back on. The answer is read
-/// from the query, and an address that carries none there is read from its
-/// fragment, so both places are looked at the same way.
-function addressValue(url: string, name: string): string | null {
-  let address: URL;
-  try {
-    address = new URL(url);
-  } catch {
-    return null;
-  }
-  const fromQuery = new URLSearchParams(address.search).get(name);
-  if (fromQuery) return fromQuery;
-  return new URLSearchParams(address.hash.replace(/^#/, '')).get(name) || null;
-}
-
-/// AniList's answer code out of the address the browser came back on.
-///
-/// The return address already ends in a `code` of its own, so AniList's own
-/// code lands beside it and the query can carry two. The answer is therefore
-/// the last code that is not the registered one, and an address carrying only
-/// the registered one carries no answer at all. The fragment is read the same
-/// way, for an address that comes back with the code there instead.
-export function anilistSignInCode(url: string): string | null {
-  const answered = (parameters: URLSearchParams) =>
-    parameters.getAll('code').filter(code => code && code !== anilistRegisteredCode);
-
-  let address: URL;
-  try {
-    address = new URL(url);
-  } catch {
-    return null;
-  }
-  const fromQuery = answered(new URLSearchParams(address.search));
-  if (fromQuery.length > 0) return fromQuery[fromQuery.length - 1];
-  const fromFragment = answered(new URLSearchParams(address.hash.replace(/^#/, '')));
-  return fromFragment.length > 0 ? fromFragment[fromFragment.length - 1] : null;
-}
-
-/// What AniList answered to a token request, as the request itself saw it.
-export interface AniListTokenAnswer {
-  status: number;
-  body: unknown;
-}
-
-/// Sends the token request and answers with AniList's body, decoded when it is
-/// JSON. A refused request is an answer too, so no status is thrown away.
-export type AniListTokenPost = (fields: Record<string, string>) => Promise<AniListTokenAnswer>;
-
-async function postAniListToken(fields: Record<string, string>): Promise<AniListTokenAnswer> {
-  const response = await axios.post(anilistTokenUrl, new URLSearchParams(fields).toString(), {
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    validateStatus: () => true,
-  });
-  let body: unknown = response.data;
-  if (typeof body === 'string') {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      // An answer that is not JSON is shown as the text it is, if anything.
-    }
-  }
-  return { status: response.status, body };
-}
-
-/// AniList's own sentence for a refused token request: the most specific text
-/// it sent, and a line naming the refusal when it sent none.
-function anilistRefusal(body: unknown, status: number): string {
-  const line = (value: unknown) => (typeof value === 'string' && value ? value : null);
-  if (body && typeof body === 'object') {
-    const record = body as Record<string, unknown>;
-    const sentence = line(record.hint) || line(record.message) || line(record.error);
-    if (sentence) return sentence;
-  }
-  const text = line(body);
-  if (text) return text;
-  return `AniList refused the sign-in (HTTP ${status}).`;
-}
-
-/// Exchanges the code from the return address for AniList's token.
-///
-/// The password travels with the code because AniList's client for this app is
-/// confidential: this grant is the only one it allows. The return address is
-/// sent exactly as it was handed out, and the answer is either the
-/// `access_token` or AniList's own sentence saying why it refused.
-export async function exchangeAniListCode(
-  code: string,
-  post: AniListTokenPost = postAniListToken,
-): Promise<{ token: string | null; error: string | null }> {
-  const client = anilistClient();
-  let answered: AniListTokenAnswer;
-  try {
-    answered = await post({
-      grant_type: 'authorization_code',
-      client_id: client.id,
-      client_secret: client.secret,
-      redirect_uri: anilistReturn,
-      code,
-    });
-  } catch (error) {
-    const line = error instanceof Error && error.message ? error.message : String(error);
-    return { token: null, error: line };
-  }
-
-  const body =
-    answered.body && typeof answered.body === 'object'
-      ? (answered.body as Record<string, unknown>)
-      : {};
-  const token =
-    typeof body.access_token === 'string' && body.access_token ? body.access_token : null;
-  if (token) return { token, error: null };
-  return { token: null, error: anilistRefusal(answered.body, answered.status) };
-}
-
-/// MyAnimeList's token answer, as the request itself saw it.
-export interface MalTokenAnswer {
-  status: number;
-  body: unknown;
-}
-
-export type MalTokenPost = (fields: Record<string, string>) => Promise<MalTokenAnswer>;
-
-async function postMalToken(fields: Record<string, string>): Promise<MalTokenAnswer> {
-  const response = await axios.post(malTokenUrl, new URLSearchParams(fields).toString(), {
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    validateStatus: () => true,
-  });
-  let body: unknown = response.data;
-  if (typeof body === 'string') {
-    try {
-      body = JSON.parse(body);
-    } catch {
-      // An answer that is not JSON is shown as the text it is, if anything.
-    }
-  }
-  return { status: response.status, body };
-}
-
-/// Exchanges the code from MyAnimeList's return address for its token, using
-/// the PKCE verifier made when the sign-in started. No secret is involved:
-/// MyAnimeList's public client accepts the verifier as proof of the same app.
-export async function exchangeMalCode(
-  code: string,
-  verifier: string,
-  post: MalTokenPost = postMalToken,
-): Promise<{ token: string | null; refreshToken: string | null; error: string | null }> {
-  let answered: MalTokenAnswer;
-  try {
-    answered = await post({
-      grant_type: 'authorization_code',
-      client_id: malClientId,
-      code,
-      code_verifier: verifier,
-      redirect_uri: malReturn,
-    });
-  } catch (error) {
-    const line = error instanceof Error && error.message ? error.message : String(error);
-    return { token: null, refreshToken: null, error: line };
-  }
-
-  const body =
-    answered.body && typeof answered.body === 'object'
-      ? (answered.body as Record<string, unknown>)
-      : {};
-  const token =
-    typeof body.access_token === 'string' && body.access_token ? body.access_token : null;
-  const refreshToken =
-    typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : null;
-  if (token) return { token, refreshToken, error: null };
-
-  const line = (value: unknown) => (typeof value === 'string' && value ? value : null);
-  const sentence =
-    line(body.error_description) ||
-    line(body.message) ||
-    line(body.error) ||
-    `MyAnimeList refused the sign-in (HTTP ${answered.status}).`;
-  return { token: null, refreshToken: null, error: sentence };
 }
 
 /// The account the service itself names for the sign-in just stored. It is the
@@ -393,13 +281,11 @@ async function accountBehind(mode: string): Promise<{ name: string | null; pictu
 /// The end of a browser sign-in: the address the browser came back on and the
 /// value `auth.begin` answered with.
 ///
-/// The value is checked before anything is read out of the address, and it is
-/// spent by the check, so an answer can only ever be taken once. A service that
-/// puts its own value in the address has to send back the same one; one that
-/// sends none cannot be compared, and is accepted once, as the value it belongs
-/// to can no longer be used. The code is then exchanged for the token, which is
-/// stored, and the service it belongs to becomes the one the lists are read
-/// from.
+/// Our one-time value is checked before the vendored page code runs, and it is
+/// spent by the check, so an answer can only ever be taken once. The vendored
+/// code then reads the service's answer, exchanges it and writes the token
+/// into the settings; the bridge only records which service the lists are read
+/// from and asks the service who the account is.
 export async function handleAuthComplete(
   params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
@@ -414,52 +300,32 @@ export async function handleAuthComplete(
   }
 
   const service = provider === 'mal' ? 'MyAnimeList' : 'AniList';
-  const expected = pendingStates[provider];
-  if (!expected) return refusal(`No sign-in to ${service} was started from this app.`);
-  delete pendingStates[provider];
-  const verifier = pendingMalVerifiers[provider];
-  delete pendingMalVerifiers[provider];
-  if (state !== expected) {
-    return refusal('The sign-in came back for a request this app did not make.');
-  }
-  const answered = addressValue(callbackUrl, 'state');
-  if (answered !== null && answered !== expected) {
+  const attempt = pendingAttempts[provider];
+  if (!attempt) return refusal(`No sign-in to ${service} was started from this app.`);
+  delete pendingAttempts[provider];
+  if (state !== attempt.state) {
     return refusal('The sign-in came back for a request this app did not make.');
   }
 
-  if (provider === 'mal') {
-    if (!verifier) {
-      return refusal('No sign-in to MyAnimeList was started from this app.');
-    }
-    const code = addressValue(callbackUrl, 'code');
-    if (!code) return refusal('MyAnimeList came back without its code.');
-    const exchanged = await exchangeMalCode(code, verifier);
-    if (!exchanged.token) {
-      return refusal(exchanged.error || 'MyAnimeList refused the sign-in.');
-    }
-    storeSignIn(provider, exchanged.token, exchanged.refreshToken ?? undefined);
-    try {
-      const account = await accountBehind('MAL');
-      return { provider, status: 'ok', name: account.name, picture: account.picture, error: null };
-    } catch (error) {
-      const line = error instanceof Error && error.message ? error.message : String(error);
-      return { provider, status: 'ok', name: null, picture: null, error: line };
-    }
+  const run =
+    provider === 'mal'
+      ? await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => malOauth())
+      : await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => anilistOauth());
+
+  const success = provider === 'mal' ? run.settingsWrites.malToken : run.settingsWrites.anilistToken;
+  if (!success) {
+    const fallback = `${service} did not complete the sign-in.`;
+    return refusal(vendorErrorLine(run.texts) || fallback);
   }
 
-  const code = anilistSignInCode(callbackUrl);
-  if (!code) return refusal('AniList came back without its code.');
-
-  const exchanged = await exchangeAniListCode(code);
-  if (!exchanged.token) return refusal(exchanged.error || 'AniList refused the sign-in.');
-
-  storeSignIn(provider, exchanged.token);
+  const mode = providerModes[provider];
+  await api.settings.set('syncMode', mode);
 
   // The sign-in stands whether or not the account can be named: the token is
   // stored and the lists are read with it. A service that will not answer says
   // so in one line, with no invented name or picture beside it.
   try {
-    const account = await accountBehind('ANILIST');
+    const account = await accountBehind(mode);
     return { provider, status: 'ok', name: account.name, picture: account.picture, error: null };
   } catch (error) {
     const line = error instanceof Error && error.message ? error.message : String(error);
