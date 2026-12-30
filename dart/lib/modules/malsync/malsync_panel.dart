@@ -231,8 +231,19 @@ class _MalSyncPanelState extends State<MalSyncPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final base = Theme.of(context).scaffoldBackgroundColor;
+    final tint = Color.alphaBlend(
+      (dark ? Colors.white : Colors.black).withValues(alpha: dark ? 0.06 : 0.04),
+      base,
+    );
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: tint,
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: _content(context),
     );
   }
