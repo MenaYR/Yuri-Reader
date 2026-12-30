@@ -16,17 +16,36 @@ import { j } from './jquery';
 (global as any).j = j;
 (global as any).$ = j.$;
 
-// Webpack-defined keys for Simkl / MangaBaka
+// Webpack-defined keys for Simkl / MangaBaka / AnimeOshi, matching the public
+// values in vendor/malsync/webpackConfig/utils/keys.js.
 (global as any).__MAL_SYNC_KEYS__ = {
   simkl: {
-    id: 'c898d1d7e4f1760f6c8cc94d95f7b92e',
-    secret: '',
+    id: '90d0be129d5988174e02a05391b5a1315be10f392c64756cbae472ee015a82e4',
+    secret: '1e0282776749b0be38c198db748df3e2172c48affc94f2ef15b940f009bf39c2',
   },
   mangabaka: {
-    id: '',
-    secret: '',
+    id: 'gkakHAvTRJdSNROnJVeCborCYCqveNSx',
+    secret: 'aSJdQANfWahFBPpqkVqYDYaFzvYjRUJv',
+  },
+  animeoshi: {
+    id: 'malsync',
+    apiKey: '856a7ee8b016eb9b6cb8a5991f9e3b26b4f779a47d8ab4ce61855084b7a9c9f8',
   },
 };
+
+// Browser globals the vendored PKCE helpers use. Node 20+ provides them, but
+// older embedded runtimes may not; fill in whichever is missing.
+if (!(global as any).TextEncoder) {
+  (global as any).TextEncoder = TextEncoder;
+}
+if (!(global as any).btoa) {
+  (global as any).btoa = (input: string) => Buffer.from(input, 'binary').toString('base64');
+}
+if (!(global as any).crypto || !(global as any).crypto.subtle) {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const nodeCrypto = require('crypto');
+  (global as any).crypto = nodeCrypto.webcrypto;
+}
 
 /// A promise-returning, in-memory stand-in for one `chrome.storage` area.
 ///

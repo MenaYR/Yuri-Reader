@@ -164,6 +164,8 @@ const defaultSettings: Record<string, any> = {
   shikiOptions: { locale: 'en' },
   mangabakaToken: '',
   mangabakaRefresh: '',
+  animeoshiToken: '',
+  animeoshiRefresh: '',
   epPredictions: true,
   malTags: false,
   malContinue: true,

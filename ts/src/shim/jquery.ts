@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0
 // Minimal jQuery stub for MALSync provider code
 
-// Promises returned by `.ready()` callbacks, so a caller can wait for vendor
-// code that starts asynchronous work as soon as the page is ready.
-const readyPromises = new Set<Promise<unknown>>();
+import { api } from './api';
 
-// HTML handed to `.prepend(...)` and text written through `.text(...)`, kept
-// for callers that need to read what the vendored page code rendered.
+// Promises started by vendor code (`.ready()` callbacks and `$.ajax` chains),
+// so a caller can wait for asynchronous work the page code kicked off.
+const pendingWork = new Set<Promise<unknown>>();
+
+// HTML handed to `.prepend(...)` / `.after(...)`, text written through
+// `.text(...)`, click handlers registered through `.click(...)`, and input
+// values set through `.val(...)`: kept for callers that need to read or drive
+// what the vendored page code rendered.
 let prependedHtml: string[] = [];
+let afterHtml: string[] = [];
 let writtenText: { selector: string; text: string }[] = [];
+let clickHandlers: { selector: string; handler: Function }[] = [];
+const fieldValues = new Map<string, unknown>();
+
+function normalizeSelector(selector: unknown): string {
+  return String(selector).replace(/\s+/g, ' ').trim();
+}
 
 /// Drops everything captured by the stub so a new flow starts empty.
 export function resetJqueryCapture(): void {
   prependedHtml = [];
+  afterHtml = [];
   writtenText = [];
+  clickHandlers = [];
+  fieldValues.clear();
 }
 
 /// Takes the HTML blocks passed to `.prepend(...)` since the last reset or
@@ -21,6 +35,14 @@ export function resetJqueryCapture(): void {
 export function takePrependedHtml(): string[] {
   const html = prependedHtml;
   prependedHtml = [];
+  return html;
+}
+
+/// Takes the HTML blocks passed to `.after(...)` since the last reset or
+/// take, in the order they were passed.
+export function takeAfterHtml(): string[] {
+  const html = afterHtml;
+  afterHtml = [];
   return html;
 }
 
@@ -32,15 +54,41 @@ export function takeCapturedText(): string[] {
   return text;
 }
 
-/// Waits for every `.ready()` callback promise and any promise those callbacks
-/// schedule before settling.
-export async function settleReady(): Promise<void> {
-  while (readyPromises.size > 0) {
-    await Promise.all(Array.from(readyPromises));
+/// Presets the value an `<input>` selector reports through `.val()`. The
+/// vendored Kitsu form reads its email and password this way.
+export function setFieldValue(selector: string, value: unknown): void {
+  fieldValues.set(normalizeSelector(selector), value);
+}
+
+/// Runs the click handlers registered for [selector], as though the form's
+/// button had been pressed. Any promise a handler starts is tracked.
+export function triggerClick(selector: string): void {
+  const key = normalizeSelector(selector);
+  const matching = clickHandlers.filter(entry => entry.selector === key);
+  for (const entry of matching) {
+    try {
+      const result = entry.handler.call(makeSelection(selector));
+      trackWork(result);
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 
-function trackReady(result: unknown): void {
+/// Whether any tracked ready or ajax work is still pending.
+export function hasPendingWork(): boolean {
+  return pendingWork.size > 0;
+}
+
+/// Waits for every pending `.ready()`/ajax promise and any promise those
+/// schedule before settling.
+export async function settleReady(): Promise<void> {
+  while (pendingWork.size > 0) {
+    await Promise.all(Array.from(pendingWork));
+  }
+}
+
+function trackWork(result: unknown): void {
   if (!result || typeof (result as Promise<unknown>).then !== 'function') return;
   const tracked: Promise<unknown> = Promise.resolve(result)
     .then(
@@ -48,34 +96,66 @@ function trackReady(result: unknown): void {
       () => undefined,
     )
     .then(() => {
-      readyPromises.delete(tracked);
+      pendingWork.delete(tracked);
     });
-  readyPromises.add(tracked);
+  pendingWork.add(tracked);
 }
+
+// Kept for the existing ready call site's name.
+const trackReady = trackWork;
 
 function makeSelection(selector: any, htmlContent = ''): any {
   const label = typeof selector === 'string' ? selector : String(selector);
+  const key = normalizeSelector(label);
   let currentHtml = htmlContent;
+  let currentVal: unknown = undefined;
+  let currentText = '';
+  const props = new Map<string, unknown>();
+  const attrs = new Map<string, unknown>();
   const selection: any = {
-    val: () => '',
+    val: (content?: unknown) => {
+      if (content === undefined) {
+        if (fieldValues.has(key)) return fieldValues.get(key);
+        return currentVal === undefined ? '' : currentVal;
+      }
+      currentVal = content;
+      fieldValues.set(key, content);
+      return selection;
+    },
     html: (content?: string) => {
       if (content === undefined) return currentHtml;
       currentHtml = content;
       return selection;
     },
-    text: (content?: string) => {
-      if (content === undefined) return '';
+    text: (content?: unknown) => {
+      if (content === undefined) return currentText;
+      currentText = String(content);
       writtenText.push({ selector: label, text: String(content) });
+      return selection;
+    },
+    prop: (name: string, value?: unknown) => {
+      if (value === undefined) return props.get(name) ?? false;
+      props.set(name, value);
+      return selection;
+    },
+    attr: (name: string, value?: unknown) => {
+      if (value === undefined) return attrs.get(name) ?? '';
+      attrs.set(name, value);
       return selection;
     },
     find: () => makeSelection(`${label} >`),
     appendTo: () => selection,
+    append: () => selection,
     prepend: (content: any) => {
       if (typeof content === 'string') prependedHtml.push(content);
       else if (content !== undefined && content !== null) prependedHtml.push(String(content));
       return selection;
     },
-    after: () => selection,
+    after: (content: any) => {
+      if (typeof content === 'string') afterHtml.push(content);
+      else if (content !== undefined && content !== null) afterHtml.push(String(content));
+      return selection;
+    },
     remove: () => selection,
     addClass: () => selection,
     removeClass: () => selection,
@@ -83,7 +163,14 @@ function makeSelection(selector: any, htmlContent = ''): any {
     slideDown: () => ({ delay: () => ({ queue: () => ({}) }), remove: () => {} }),
     slideUp: () => ({ remove: () => {} }),
     fadeOut: () => ({ remove: () => {} }),
-    click: () => selection,
+    click: (handler?: Function) => {
+      if (typeof handler === 'function') {
+        clickHandlers.push({ selector: key, handler });
+      } else if (handler === undefined) {
+        triggerClick(key);
+      }
+      return selection;
+    },
     each: () => selection,
     toArray: () => [],
     ready: (callback: any) => {
@@ -102,7 +189,6 @@ function makeSelection(selector: any, htmlContent = ''): any {
     parent: () => makeSelection(`${label} > parent`),
     parentsUntil: () => makeSelection(`${label} > parents`),
     filter: () => makeSelection(`${label} > filtered`),
-    attr: () => '',
     length: 0,
     is: () => false,
     hasClass: () => false,
@@ -131,6 +217,56 @@ $fn.param = (obj: any) => {
 $fn.parseHTML = (html: string) => {
   return [{ textContent: html }];
 };
+$fn.ajax = (options: any) => {
+  const method = String(options?.type || options?.method || 'GET').toUpperCase();
+  const request = {
+    url: options?.url,
+    data: options?.data,
+    headers: options?.headers,
+  };
+  let sent: Promise<any>;
+  try {
+    sent = api.request.xhr(method, request);
+  } catch (error) {
+    sent = Promise.reject(error);
+  }
+  const chain = Promise.resolve(sent).then(async response => {
+    const status = response?.status ?? 0;
+    const responseText = response?.responseText ?? '';
+    let parsed: any = undefined;
+    if (typeof responseText === 'string' && responseText) {
+      try {
+        parsed = JSON.parse(responseText);
+      } catch {
+        parsed = undefined;
+      }
+    }
+    const ok = status >= 200 && status < 300;
+    if (ok) {
+      const result = parsed !== undefined ? parsed : responseText;
+      if (typeof options?.success === 'function') {
+        const maybe = options.success.call(options, result, 'success', response);
+        if (maybe && typeof maybe.then === 'function') await maybe;
+      }
+    } else {
+      const failure = {
+        status,
+        responseJSON: parsed,
+        responseText,
+      };
+      if (typeof options?.error === 'function') {
+        const maybe = options.error.call(options, failure, 'error', response);
+        if (maybe && typeof maybe.then === 'function') await maybe;
+      }
+    }
+    return response;
+  });
+  trackWork(chain);
+  return chain;
+};
+
+// Browser scrolling helper some vendor modules reach for at import time.
+$fn.scrollTo = () => undefined;
 
 export const j = {
   $: $fn,

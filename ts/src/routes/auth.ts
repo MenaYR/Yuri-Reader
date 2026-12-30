@@ -3,13 +3,23 @@
 import * as crypto from 'crypto';
 import { api } from '../shim/api';
 import {
+  hasPendingWork,
   resetJqueryCapture,
+  setFieldValue,
   settleReady,
+  takeAfterHtml,
   takeCapturedText,
   takePrependedHtml,
+  triggerClick,
 } from '../shim/jquery';
+import { loadVendorModule } from '../shim/vendor';
 import { oauth as malOauth } from '../../vendor/malsync/src/utils/oauth';
 import { anilistOauth } from '../../vendor/malsync/src/anilist/oauth';
+import { shikiOauth } from '../../vendor/malsync/src/_provider/Shikimori/oauth';
+import { authUrl as shikiAuthUrl } from '../../vendor/malsync/src/_provider/Shikimori/helper';
+import { mangabakaOauth } from '../../vendor/malsync/src/mangabaka/oauth';
+import { animeoshiOauth } from '../../vendor/malsync/src/animeoshi/oauth';
+import * as simklHelper from '../../vendor/malsync/src/_provider/Simkl/helper';
 import { getListbyType } from '../../vendor/malsync/src/_provider/listFactory';
 import * as definitions from '../../vendor/malsync/src/_provider/definitions';
 
@@ -23,15 +33,47 @@ export async function handleAuthGetUrl(
   return handleAuthBegin(params);
 }
 
-/// The sync mode each service signs in to.
+/// The sync mode each service signs in to. The canonical service name is the
+/// tile's lower-case name; `shikimori` is accepted as an alias for `shiki`.
 const providerModes: Record<string, string> = {
   anilist: 'ANILIST',
   mal: 'MAL',
   kitsu: 'KITSU',
   simkl: 'SIMKL',
-  shikimori: 'SHIKI',
+  shiki: 'SHIKI',
   mangabaka: 'MANGABAKA',
+  animeoshi: 'ANIMEOSHI',
 };
+
+const providerAliases: Record<string, string> = {
+  shikimori: 'shiki',
+};
+
+const providerNames: Record<string, string> = {
+  anilist: 'AniList',
+  mal: 'MyAnimeList',
+  kitsu: 'Kitsu',
+  simkl: 'Simkl',
+  shiki: 'Shikimori',
+  mangabaka: 'MangaBaka',
+  animeoshi: 'AnimeOshi',
+};
+
+/// The setting each service's token lives in once the vendored sign-in wrote
+/// it.
+const providerTokenKeys: Record<string, string> = {
+  anilist: 'anilistToken',
+  mal: 'malToken',
+  kitsu: 'kitsuToken',
+  simkl: 'simklToken',
+  shiki: 'shikiToken',
+  mangabaka: 'mangabakaToken',
+  animeoshi: 'animeoshiToken',
+};
+
+function canonicalProvider(provider: string): string {
+  return providerAliases[provider] || provider;
+}
 
 /// Stores [token] as [provider]'s sign-in, and makes that service the one the
 /// lists are read from: signing in is the moment a reader says which account
@@ -41,11 +83,12 @@ function storeSignIn(
   token: string,
   refreshToken?: string,
 ): Record<string, unknown> {
-  const mode = providerModes[provider];
-  if (!mode) throw new Error(`Unknown provider: ${provider}`);
+  const canonical = canonicalProvider(provider);
+  const mode = providerModes[canonical];
+  if (!mode) throw new Error(`Unknown provider: ${canonical}`);
   api.settings.set('syncMode', mode);
 
-  switch (provider) {
+  switch (canonical) {
     case 'anilist':
       api.settings.set('anilistToken', token);
       break;
@@ -59,16 +102,20 @@ function storeSignIn(
     case 'simkl':
       api.settings.set('simklToken', token);
       break;
-    case 'shikimori':
+    case 'shiki':
       api.settings.set('shikiToken', { access_token: token, refresh_token: refreshToken || '' });
       break;
     case 'mangabaka':
       api.settings.set('mangabakaToken', token);
       if (refreshToken) api.settings.set('mangabakaRefresh', refreshToken);
       break;
+    case 'animeoshi':
+      api.settings.set('animeoshiToken', token);
+      if (refreshToken) api.settings.set('animeoshiRefresh', refreshToken);
+      break;
   }
 
-  return { provider, status: 'ok' };
+  return { provider: canonical, status: 'ok' };
 }
 
 export function handleAuthExchange(params: Record<string, unknown>): Record<string, unknown> {
@@ -79,24 +126,15 @@ export function handleAuthExchange(params: Record<string, unknown>): Record<stri
   );
 }
 
-/// The services this bridge cannot finish a sign-in for, and the one line that
-/// says why. None of them can be worked around here: Kitsu reads its sign-in
-/// out of a request the app cannot make without a secret it does not hold, and
-/// Simkl, Shikimori and Mangabaka send the browser back to their own page or to
-/// malsync's rather than to this app.
-const refusedSignIns: Record<string, string> = {
-  kitsu: 'Kitsu needs an app secret this bridge does not hold, so it cannot sign in here.',
-  simkl: 'Simkl sends the browser back to Simkl instead of this app, so it cannot sign in here.',
-  shikimori:
-    'Shikimori sends the browser back to malsync instead of this app, so it cannot sign in here.',
-  mangabaka:
-    'Mangabaka sends the browser back to malsync instead of this app, so it cannot sign in here.',
-};
-
-/// Where the vendored MALSync page code expects MyAnimeList and AniList
-/// sign-ins to start and return.
+/// Where the vendored MALSync page code expects each sign-in to start and
+/// return.
 const malReturn = 'https://malsync.moe/mal/oauth';
 const anilistReturn = 'https://malsync.moe/anilist/oauth';
+const shikiReturn = 'https://malsync.moe/shikimori/oauth';
+const simklReturn = 'https://simkl.com/apps/chrome/mal-sync/connected/';
+const mangabakaReturn = 'https://malsync.moe/mangabaka/oauth';
+const animeoshiReturn = 'https://malsync.moe/animeoshi/oauth';
+const kitsuReturn = 'https://kitsu.app/404?mal-sync=authentication';
 
 /// A browser-like `sessionStorage` kept for one sign-in attempt, so the
 /// vendored page code can store its PKCE challenge on start and read it back
@@ -146,9 +184,55 @@ function runInAuthQueue<T>(work: () => Promise<T>): Promise<T> {
   return run;
 }
 
+const vendorWorkTimeoutMs = 30000;
+
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (value: T | undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(undefined), Math.max(0, ms));
+    if (typeof (timer as any).unref === 'function') (timer as any).unref();
+    promise.then(
+      value => finish(value),
+      () => finish(undefined),
+    );
+  });
+}
+
+function nextTurn(): Promise<void> {
+  return new Promise(resolve => setImmediate(resolve));
+}
+
+/// Waits for the vendored code's ready/click promises and any `xhr` requests
+/// it started without awaiting them, bounded so a stalled request cannot hang
+/// the bridge.
+async function settleVendorWork(activeXhr: Set<Promise<unknown>>): Promise<void> {
+  const deadline = Date.now() + vendorWorkTimeoutMs;
+  const remaining = () => deadline - Date.now();
+  while (remaining() > 0) {
+    await withDeadline(settleReady(), remaining());
+    if (activeXhr.size > 0) {
+      await withDeadline(Promise.allSettled(Array.from(activeXhr)), remaining());
+    }
+    await nextTurn();
+    await withDeadline(settleReady(), remaining());
+    if (activeXhr.size === 0 && !hasPendingWork()) {
+      await nextTurn();
+      await withDeadline(settleReady(), remaining());
+      if (activeXhr.size === 0 && !hasPendingWork()) return;
+    }
+  }
+}
+
 interface VendorRunResult {
   settingsWrites: Record<string, any>;
   prependedHtml: string[];
+  afterHtml: string[];
   texts: string[];
 }
 
@@ -156,13 +240,16 @@ async function runVendorSignIn(
   href: string,
   sessionStorage: MemorySessionStorage,
   start: () => unknown,
+  afterReady?: () => void,
 ): Promise<VendorRunResult> {
   return runInAuthQueue(async () => {
     const globals = global as any;
     const previousWindow = globals.window;
     const previousSessionStorage = globals.sessionStorage;
     const previousSettingsSet = api.settings.set;
+    const previousXhr = api.request.xhr;
     const settingsWrites: Record<string, any> = {};
+    const activeXhr = new Set<Promise<unknown>>();
 
     resetJqueryCapture();
     const pageWindow = {
@@ -177,6 +264,20 @@ async function runVendorSignIn(
       settingsWrites[name] = value;
       return previousSettingsSet.call(api.settings, name, value);
     };
+    api.request.xhr = ((method: string, url: any, retry?: number) => {
+      let pending: Promise<any>;
+      try {
+        pending = previousXhr.call(api.request, method, url, retry);
+      } catch (error) {
+        pending = Promise.reject(error);
+      }
+      activeXhr.add(pending);
+      pending.then(
+        () => activeXhr.delete(pending),
+        () => activeXhr.delete(pending),
+      );
+      return pending;
+    }) as typeof api.request.xhr;
 
     try {
       try {
@@ -184,13 +285,23 @@ async function runVendorSignIn(
       } catch (error) {
         console.error(error);
       }
-      await settleReady();
+      await settleVendorWork(activeXhr);
+      if (afterReady) {
+        try {
+          afterReady();
+        } catch (error) {
+          console.error(error);
+        }
+        await settleVendorWork(activeXhr);
+      }
       return {
         settingsWrites,
         prependedHtml: takePrependedHtml(),
+        afterHtml: takeAfterHtml(),
         texts: takeCapturedText(),
       };
     } finally {
+      api.request.xhr = previousXhr;
       api.settings.set = previousSettingsSet;
       globals.window = previousWindow;
       globals.sessionStorage = previousSessionStorage;
@@ -222,14 +333,45 @@ function anilistAuthenticationUrl(): string {
   return list.authenticationUrl;
 }
 
+function vendorAuthentication(modulePath: string, className: string): any {
+  const vendorModule = loadVendorModule(modulePath);
+  const Class = vendorModule[className];
+  if (!Class || !Class.prototype || typeof Class.prototype.authentication !== 'function') {
+    throw new Error(`Vendored ${className} authentication is unavailable.`);
+  }
+  return Class;
+}
+
+/// The Kitsu form the vendored class inserts into the page.
+async function runKitsuAuthentication(
+  sessionStorage: MemorySessionStorage,
+  email: string,
+  password: string,
+  submit: boolean,
+): Promise<VendorRunResult> {
+  const KitsuClass = vendorAuthentication('kitsu/kitsuClass', 'KitsuClass');
+  return runVendorSignIn(
+    kitsuReturn,
+    sessionStorage,
+    () => {
+      setFieldValue('#mal-sync-login #email', email);
+      setFieldValue('#mal-sync-login #pass', password);
+      KitsuClass.prototype.authentication.call({});
+    },
+    submit
+      ? () => {
+          triggerClick('#mal-sync-login #mal-sync-button');
+        }
+      : undefined,
+  );
+}
+
 /// What the app opens and listens for when a reader presses a service's `Here`.
 ///
 /// The address, the return and the one-time value are all decided here: the
 /// app never builds a service's address or holds any part of its own sign-in.
-/// A service this bridge cannot finish answers with a line naming it and
-/// nothing to open, which is the sentence its tile shows.
 export async function handleAuthBegin(params: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const provider = params.provider as string;
+  const provider = canonicalProvider(params.provider as string);
 
   if (provider === 'mal') {
     const state = crypto.randomBytes(24).toString('hex');
@@ -256,9 +398,68 @@ export async function handleAuthBegin(params: Record<string, unknown>): Promise<
     return { provider, url, redirectUri: anilistReturn, state };
   }
 
-  const refusal = refusedSignIns[provider];
-  if (!refusal) throw new Error(`Unknown provider: ${provider}`);
-  return { provider, error: refusal };
+  if (provider === 'shiki') {
+    const state = crypto.randomBytes(24).toString('hex');
+    pendingAttempts[provider] = { state, sessionStorage: new MemorySessionStorage() };
+    return { provider, url: shikiAuthUrl, redirectUri: shikiReturn, state };
+  }
+
+  if (provider === 'simkl') {
+    const state = crypto.randomBytes(24).toString('hex');
+    pendingAttempts[provider] = { state, sessionStorage: new MemorySessionStorage() };
+    return { provider, url: simklHelper.getAuthUrl(), redirectUri: simklReturn, state };
+  }
+
+  if (provider === 'mangabaka') {
+    const state = crypto.randomBytes(24).toString('hex');
+    const sessionStorage = new MemorySessionStorage();
+    const run = await runVendorSignIn(mangabakaReturn, sessionStorage, () => mangabakaOauth());
+    const anchor = run.prependedHtml.find(html => /<a\b/i.test(html)) ?? '';
+    const match = /href="([^"]+)"/i.exec(anchor);
+    if (!match) {
+      throw new Error('MangaBaka sign-in address was not generated.');
+    }
+    pendingAttempts[provider] = { state, sessionStorage };
+    return {
+      provider,
+      url: htmlAttribute(match[1]),
+      redirectUri: mangabakaReturn,
+      state,
+    };
+  }
+
+  if (provider === 'animeoshi') {
+    const state = crypto.randomBytes(24).toString('hex');
+    const sessionStorage = new MemorySessionStorage();
+    const run = await runVendorSignIn(animeoshiReturn, sessionStorage, () => animeoshiOauth());
+    const anchor = run.prependedHtml.find(html => /<a\b/i.test(html)) ?? '';
+    const match = /href="([^"]+)"/i.exec(anchor);
+    if (!match) {
+      throw new Error('AnimeOshi sign-in address was not generated.');
+    }
+    pendingAttempts[provider] = { state, sessionStorage };
+    return {
+      provider,
+      url: htmlAttribute(match[1]),
+      redirectUri: animeoshiReturn,
+      state,
+    };
+  }
+
+  if (provider === 'kitsu') {
+    const state = crypto.randomBytes(24).toString('hex');
+    const sessionStorage = new MemorySessionStorage();
+    const run = await runKitsuAuthentication(sessionStorage, '', '', false);
+    const html =
+      run.afterHtml.find(block => /mal-sync-login/i.test(block)) ?? run.afterHtml[0] ?? '';
+    if (!html) {
+      throw new Error('Kitsu sign-in form was not generated.');
+    }
+    pendingAttempts[provider] = { state, sessionStorage };
+    return { provider, flow: 'form', html, state };
+  }
+
+  throw new Error(`Unknown provider: ${provider}`);
 }
 
 /// The account the service itself names for the sign-in just stored. It is the
@@ -280,26 +481,17 @@ async function accountBehind(mode: string): Promise<{ name: string | null; pictu
 
 /// The end of a browser sign-in: the address the browser came back on and the
 /// value `auth.begin` answered with.
-///
-/// Our one-time value is checked before the vendored page code runs, and it is
-/// spent by the check, so an answer can only ever be taken once. The vendored
-/// code then reads the service's answer, exchanges it and writes the token
-/// into the settings; the bridge only records which service the lists are read
-/// from and asks the service who the account is.
 export async function handleAuthComplete(
   params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const provider = params.provider as string;
+  const provider = canonicalProvider(params.provider as string);
   const callbackUrl = typeof params.callbackUrl === 'string' ? params.callbackUrl : '';
   const state = typeof params.state === 'string' ? params.state : '';
   const refusal = (error: string) => ({ provider, status: 'error', name: null, picture: null, error });
 
   if (!providerModes[provider]) throw new Error(`Unknown provider: ${provider}`);
-  if (provider !== 'anilist' && provider !== 'mal') {
-    return refusal('This service cannot finish a sign-in in this app.');
-  }
 
-  const service = provider === 'mal' ? 'MyAnimeList' : 'AniList';
+  const service = providerNames[provider];
   const attempt = pendingAttempts[provider];
   if (!attempt) return refusal(`No sign-in to ${service} was started from this app.`);
   delete pendingAttempts[provider];
@@ -307,12 +499,50 @@ export async function handleAuthComplete(
     return refusal('The sign-in came back for a request this app did not make.');
   }
 
-  const run =
-    provider === 'mal'
-      ? await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => malOauth())
-      : await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => anilistOauth());
+  let run: VendorRunResult;
+  switch (provider) {
+    case 'mal':
+      run = await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => malOauth());
+      break;
+    case 'anilist':
+      run = await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => anilistOauth());
+      break;
+    case 'shiki':
+      run = await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => shikiOauth());
+      break;
+    case 'mangabaka':
+      run = await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => mangabakaOauth());
+      break;
+    case 'animeoshi':
+      run = await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => animeoshiOauth());
+      break;
+    case 'simkl': {
+      const SimklClass = vendorAuthentication('simkl/simklClass', 'SimklClass');
+      const fake = {
+        url: callbackUrl,
+        call: simklHelper.call,
+        errorHandling: simklHelper.errorHandling,
+        logger: (global as any).con?.m?.('SimklClass', '#9b7400') ?? {
+          error: () => {},
+        },
+      };
+      run = await runVendorSignIn(callbackUrl, attempt.sessionStorage, () => {
+        SimklClass.prototype.authentication.call(fake);
+      });
+      break;
+    }
+    case 'kitsu': {
+      const email = typeof params.email === 'string' ? params.email : '';
+      const password = typeof params.password === 'string' ? params.password : '';
+      run = await runKitsuAuthentication(attempt.sessionStorage, email, password, true);
+      break;
+    }
+    default:
+      throw new Error(`Unknown provider: ${provider}`);
+  }
 
-  const success = provider === 'mal' ? run.settingsWrites.malToken : run.settingsWrites.anilistToken;
+  const tokenKey = providerTokenKeys[provider];
+  const success = run.settingsWrites[tokenKey];
   if (!success) {
     const fallback = `${service} did not complete the sign-in.`;
     return refusal(vendorErrorLine(run.texts) || fallback);
@@ -348,15 +578,11 @@ interface Deauthable {
 /// The original's sign out: the settings screen calls a provider's own
 /// `deauth()`, which clears that provider's keys and nothing else - the sync
 /// mode stays, and no entry, list or cache is touched.
-///
-/// The provider may be named, so each service's own sign-in can be forgotten
-/// while the others stay signed in. Without a name it is the service the app is
-/// set to, as before. A service the engine does not know is refused; one with no
-/// sign-in still answers, because there is simply nothing to clear.
 export async function handleAuthLogout(
   params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const requested = params.provider as string | undefined;
+  const requestedRaw = typeof params.provider === 'string' ? params.provider : undefined;
+  const requested = requestedRaw ? canonicalProvider(requestedRaw) : undefined;
   if (requested && !providerModes[requested]) throw new Error(`Unknown provider: ${requested}`);
 
   const active = api.settings.get('syncMode') as string;

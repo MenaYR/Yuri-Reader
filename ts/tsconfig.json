@@ -36,6 +36,10 @@
     "vendor/malsync/src/utils/time.ts",
     "vendor/malsync/src/utils/errors.ts",
     "vendor/malsync/src/api/messageInterface.ts",
+    "vendor/malsync/src/animeoshi/oauth.ts",
+    "vendor/malsync/src/mangabaka/oauth.ts",
+    "vendor/malsync/src/simkl/simklClass.ts",
+    "vendor/malsync/src/kitsu/kitsuClass.ts",
     "vendor/malsync/src/api/request/requestInterface.ts",
     "vendor/malsync/src/background/releaseProgressUtils.ts"
   ],

@@ -13,9 +13,20 @@ const providers: Record<string, { mode: string; tokenKey: string }> = {
   mal: { mode: 'MAL', tokenKey: 'malToken' },
   kitsu: { mode: 'KITSU', tokenKey: 'kitsuToken' },
   simkl: { mode: 'SIMKL', tokenKey: 'simklToken' },
-  shikimori: { mode: 'SHIKI', tokenKey: 'shikiToken' },
+  shiki: { mode: 'SHIKI', tokenKey: 'shikiToken' },
   mangabaka: { mode: 'MANGABAKA', tokenKey: 'mangabakaToken' },
+  animeoshi: { mode: 'ANIMEOSHI', tokenKey: 'animeoshiToken' },
 };
+
+/// Names the app's older screens use for a service, mapped to its canonical
+/// key (the tile's lower-case name).
+const providerAliases: Record<string, string> = {
+  shikimori: 'shiki',
+};
+
+function canonicalProvider(provider: string): string {
+  return providerAliases[provider] || provider;
+}
 
 /// The service each sync mode belongs to. MyAnimeList has two modes and one
 /// account, so both name the same service.
@@ -25,8 +36,9 @@ const modeProviders: Record<string, string> = {
   ANILIST: 'anilist',
   KITSU: 'kitsu',
   SIMKL: 'simkl',
-  SHIKI: 'shikimori',
+  SHIKI: 'shiki',
   MANGABAKA: 'mangabaka',
+  ANIMEOSHI: 'animeoshi',
 };
 
 /// The account a provider's list class reads out of the service. Every one of
@@ -137,7 +149,8 @@ async function askMyAnimeList(list: FieldAccountSource): Promise<Profile> {
 export async function handleProfileGet(
   params: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const requested = typeof params.provider === 'string' ? (params.provider as string) : '';
+  const requestedRaw = typeof params.provider === 'string' ? (params.provider as string) : '';
+  const requested = requestedRaw ? canonicalProvider(requestedRaw) : '';
   if (requested && !providers[requested]) throw new Error(`Unknown provider: ${requested}`);
 
   const mode = `${api.settings.get('syncMode') ?? ''}`.toUpperCase();
