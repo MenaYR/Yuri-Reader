@@ -11,6 +11,7 @@ import 'package:yuri_reader/modules/malsync/malsync_correction.dart';
 import 'package:yuri_reader/modules/library/widgets/library_entry_utils.dart';
 import 'package:yuri_reader/modules/manga/detail/providers/isar_providers.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/description_images.dart';
+import 'package:yuri_reader/modules/manga/detail/widgets/tracking_menu.dart';
 import 'package:mangayomi_core/modules/manga/detail/providers/update_manga_detail_providers.dart';
 import 'package:mangayomi_core/modules/more/providers/algorithm_weights_state_provider.dart';
 import 'package:yuri_reader/modules/widgets/category_selection_dialog.dart';
@@ -301,17 +302,54 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
     setState(() {});
   }
 
-  /// Opens MAL-Sync's own correction panel for this title: the bridge owns the
-  /// accounts and the lists, so there is no tracker sheet of ours to open. Until
-  /// MAL-Sync is marked in the tracking settings there is nothing to open it
-  /// against, so that settings page is the stop instead.
-  void _openTracking() {
+  /// Opens the tracking sheet for this title: local tracking on the device,
+  /// MAL-Sync's own correction panel, or a choice between the two when both
+  /// are enabled in the tracking settings. Nothing enabled means the settings
+  /// page is the stop instead.
+  void _openTracking() async {
     final entries = trackRepository.getAllPreferences();
-    final tracked = entries.any(
+    final localEntries = entries
+        .where((entry) => entry.syncId == TrackerProviders.local.syncId)
+        .toList();
+    final hasLocal = localEntries.isNotEmpty;
+    final hasMalSync = entries.any(
       (entry) => entry.syncId == TrackerProviders.malsync.syncId,
     );
-    if (!tracked) {
+    if (!hasLocal && !hasMalSync) {
       context.push('/track');
+      return;
+    }
+    if (hasLocal && hasMalSync) {
+      final l10n = l10nLocalizations(context)!;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.tracking),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(l10n.local_tracking),
+                onTap: () => Navigator.pop(context, 'local'),
+              ),
+              ListTile(
+                title: const Text('MAL-Sync match'),
+                onTap: () => Navigator.pop(context, 'malsync'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || choice == null) return;
+      if (choice == 'local') {
+        openTrackingMenu(context: context, manga: manga, entries: localEntries);
+      } else {
+        showMalSyncCorrection(context, manga: manga);
+      }
+      return;
+    }
+    if (hasLocal) {
+      openTrackingMenu(context: context, manga: manga, entries: localEntries);
       return;
     }
     showMalSyncCorrection(context, manga: manga);
