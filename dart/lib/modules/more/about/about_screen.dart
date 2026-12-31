@@ -239,7 +239,7 @@ class AboutScreen extends ConsumerWidget {
                             icon: FontAwesomeIcons.discord,
                             color: const Color(0xFF5865F2),
                             subtitle: 'Mangayomi community',
-                            url: 'https://discord.com/invite/EjfBuYahsP',
+                            url: 'https://discord.gg/f4jFf8ZfdD',
                           ),
                         ],
                       ),

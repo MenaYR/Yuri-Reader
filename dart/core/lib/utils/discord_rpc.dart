@@ -56,7 +56,7 @@ class DiscordRPC {
         RPCButton(label: repoLabel, url: repoUrl),
         const RPCButton(
           label: "Join us",
-          url: "https://discord.com/invite/EjfBuYahsP",
+          url: "https://discord.gg/f4jFf8ZfdD",
         ),
       ],
       details: "Idle",
