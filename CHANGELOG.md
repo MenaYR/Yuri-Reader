@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## Version 0.9.0
+
+### [2027-01-01]
+
+#### Added
+- Sync between your devices: pair Yuri-Reader devices by QR code or link and
+  keep library, reading progress, history and settings in sync, hosted on one
+  device or the Mangayomi sync server
+
+#### Changed
+- The bundled app follows the fork's 1.1.0 release, adding automatic backups
+  with retention and cleanup tools, description images, a vertical chapter
+  navigator, reader cutout mode, page prefetching and extension server update
+  prompts
+
+#### Fixed
+- The device sync screen and backups screen open from Settings, and settings
+  search no longer points at the removed tracker management screen
+- Restoring a backup and automatic sync recognise a paired device host as a
+  connected sync target
+
 ### [2026-12-31]
 
 #### Added
@@ -12,6 +33,15 @@
 #### Changed
 - AniList sign-in in List Sync now opens and finishes inside the app's web
   view like MyAnimeList, without an external browser
+
+#### Fixed
+- A provider that reports a sign-in failure now shows `Not signed in` with
+  `Open List Sync`, and List Sync opens directly from there
+- The MAL-Sync panel has its own tinted card and keeps its state when the
+  window resizes across the tablet breakpoint
+- The About page and Discord presence use the new non-expiring community
+  invite
+- The Linux app closes without waiting for the extension server to stop
 
 ### [2026-12-30]
 
