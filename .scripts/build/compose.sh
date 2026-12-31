@@ -90,6 +90,7 @@ transform_app_file() {
     *.gradle|*.xml|*.plist|*.xcconfig|*.rc|*.cpp|*.cc|*.yaml|*.json|*.sh|*.desktop|*.podspec|*.toml|*.lock|*.cmake|*.rs|*.go|*.kt|CMakeLists.txt)
       sed -i \
         -e 's/mangayomi_core/__YR_CORE_PKG__/g' \
+        -e 's/mangayomi_sync/__YR_SYNC_PKG__/g' \
         -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
         -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
         -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
@@ -100,6 +101,7 @@ transform_app_file() {
         -e 's/mangayomi/yurireader/g' \
         -e 's/Mangayomi/YuriReader/g' \
         -e 's/__YR_CORE_PKG__/mangayomi_core/g' \
+        -e 's/__YR_SYNC_PKG__/mangayomi_sync/g' \
         "$f" ;;
   esac
   if [ "$rel" = "windows/runner/Runner.rc" ]; then
@@ -164,6 +166,7 @@ find "$OUT" -type f \
   ! -path "$CORE_OUT/*" \
   -print0 | xargs -0 sed -i \
     -e 's/mangayomi_core/__YR_CORE_PKG__/g' \
+    -e 's/mangayomi_sync/__YR_SYNC_PKG__/g' \
     -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g' \
     -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
     -e 's/com\.kodjodevf\.mangayomi/com.mena.yurireader/g' \
@@ -173,7 +176,8 @@ find "$OUT" -type f \
     -e 's/mangayomi forked/yurireader/g' \
     -e 's/mangayomi/yurireader/g' \
     -e 's/Mangayomi/YuriReader/g' \
-    -e 's/__YR_CORE_PKG__/mangayomi_core/g'
+    -e 's/__YR_CORE_PKG__/mangayomi_core/g' \
+    -e 's/__YR_SYNC_PKG__/mangayomi_sync/g'
 
 # ios/macos display-name files (the fork renamed these, kept the rest as-is)
 sed -i -e 's/com\.mangayomi\.forked/com.mena.yurireader/g' \
