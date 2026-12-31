@@ -228,6 +228,7 @@ class RouterNotifier extends ChangeNotifier {
     _genericRoute(name: "track", child: const TrackScreen()),
     _genericRoute(name: "sync", child: const SyncScreen()),
     _genericRoute(name: "deviceSync", child: const DeviceSyncScreen()),
+    _genericRoute(name: "manageTrackers", child: const TrackScreen()),
     _genericRoute<ItemType>(
       name: "sourceFilter",
       builder: (itemType) => SourcesFilterScreen(itemType: itemType),
