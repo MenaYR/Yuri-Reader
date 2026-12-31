@@ -9,6 +9,10 @@
   Tracking settings and set Plan to read, Reading, Completed, On hold, Dropped
   or Reading again from a manga's tracking button
 
+#### Fixed
+- The MAL-Sync panel fills the width of its row instead of sitting centered
+  with wide side margins
+
 ## Version 0.9.0
 
 ### [2027-01-01]

@@ -238,6 +238,7 @@ class _MalSyncPanelState extends State<MalSyncPanel> {
       base,
     );
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
