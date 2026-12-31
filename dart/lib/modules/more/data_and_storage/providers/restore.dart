@@ -162,7 +162,7 @@ Future<void> doRestore(
       } else if (syncAfterRestore == true && l10n != null) {
         // Sync may have been disabled by a previous restore — re-enable it
         // before pushing, since startSync below is the connection check
-        // (its own error handling reports a bad server/credentials).
+        // (its own error handling reports an unreachable host).
         ref.read(synchingProvider(syncId: 1).notifier).setSyncOn(true);
         // Not awaited: this pushes to the sync server over the network, and
         // shouldn't hold up the restore flow (e.g. a caller's busy dialog)
@@ -198,9 +198,7 @@ Future<void> _uploadToSyncServerIfConnected(
 ) async {
   try {
     final syncPreference = ref.read(synchingProvider(syncId: 1));
-    final connected =
-        (syncPreference.authToken?.isNotEmpty ?? false) &&
-        (syncPreference.server?.isNotEmpty ?? false);
+    final connected = syncPreference.isConnected;
     if (!connected) return;
     botToast(l10n.restore_sync_uploading);
     // silent: true suppresses startSync's own generic "Starting/Finished"

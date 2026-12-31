@@ -14,12 +14,14 @@ import 'package:yuri_reader/modules/malsync/malsync_correction.dart';
 import 'package:yuri_reader/modules/malsync/malsync_panel.dart';
 import 'package:yuri_reader/modules/manga/detail/providers/state_providers.dart';
 import 'package:yuri_reader/modules/manga/home/providers/genre_request_provider.dart';
+import 'package:yuri_reader/modules/manga/detail/widgets/description_images.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/manga_cover_viewer.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/missing_chapters_label.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/readmore.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/split_chapters_dialog.dart';
 import 'package:mangayomi_core/modules/more/providers/algorithm_weights_state_provider.dart';
 import 'package:mangayomi_core/modules/widgets/custom_extended_image_provider.dart';
+import 'package:mangayomi_core/providers/browse_preferences_providers.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
 import 'package:mangayomi_core/repositories/manga_repository.dart';
 import 'package:mangayomi_core/repositories/track_repository.dart';
@@ -62,6 +64,9 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
   @override
   Widget build(BuildContext context) {
     final l10n = l10nLocalizations(context)!;
+    final showDescriptionImages = ref.watch(
+      showImagesInDescriptionsStateProvider,
+    );
     return Stack(
       children: [
         Container(
@@ -119,6 +124,9 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
                       padding: const EdgeInsets.all(8.0),
                       child: ReadMoreWidget(
                         text: widget.manga.description!,
+                        images: showDescriptionImages
+                            ? DescriptionImages(manga: widget.manga)
+                            : null,
                         onChanged: (value) {
                           setState(() {
                             _expanded = value;

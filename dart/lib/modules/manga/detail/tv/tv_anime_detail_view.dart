@@ -10,6 +10,7 @@ import 'package:mangayomi_core/models/track.dart';
 import 'package:yuri_reader/modules/malsync/malsync_correction.dart';
 import 'package:yuri_reader/modules/library/widgets/library_entry_utils.dart';
 import 'package:yuri_reader/modules/manga/detail/providers/isar_providers.dart';
+import 'package:yuri_reader/modules/manga/detail/widgets/description_images.dart';
 import 'package:mangayomi_core/modules/manga/detail/providers/update_manga_detail_providers.dart';
 import 'package:mangayomi_core/modules/more/providers/algorithm_weights_state_provider.dart';
 import 'package:yuri_reader/modules/widgets/category_selection_dialog.dart';
@@ -17,6 +18,7 @@ import 'package:mangayomi_core/repositories/history_repository.dart';
 import 'package:mangayomi_core/repositories/manga_repository.dart';
 import 'package:mangayomi_core/repositories/track_repository.dart';
 import 'package:mangayomi_core/services/discovery/media_lookup_context.dart';
+import 'package:mangayomi_core/utils/default_category.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 import 'package:yuri_reader/modules/manga/reader/providers/push_router.dart';
 import 'package:mangayomi_core/utils/extensions/manga_extensions.dart';
@@ -284,10 +286,17 @@ class _TvAnimeDetailViewState extends ConsumerState<TvAnimeDetailView> {
 
   void _toggleLibrary() {
     final model = manga;
-    model.favorite = !(model.favorite ?? false);
-    model.dateAdded = model.favorite!
-        ? DateTime.now().millisecondsSinceEpoch
-        : 0;
+    final wasFavorite = model.favorite ?? false;
+    model.favorite = !wasFavorite;
+    if (model.favorite!) {
+      final defaultCategoryId = resolveDefaultCategoryId(ref, model.itemType);
+      if (defaultCategoryId != null) {
+        model.categories = [defaultCategoryId];
+      }
+      model.dateAdded = DateTime.now().millisecondsSinceEpoch;
+    } else {
+      model.dateAdded = 0;
+    }
     mangaRepository.save(model);
     setState(() {});
   }
@@ -586,6 +595,11 @@ class _LeftInfo extends StatelessWidget {
                 color: Theme.of(context).textTheme.bodyLarge!.color!
                     .withValues(alpha: 0.82),
               ),
+            ),
+            DescriptionImages(
+              manga: manga,
+              horizontal: true,
+              maxImageHeight: 64,
             ),
           ],
           const SizedBox(height: 16),

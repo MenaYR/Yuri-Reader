@@ -13,6 +13,11 @@ import 'package:mangayomi_core/repositories/chapter_repository.dart';
 import 'package:yuri_reader/modules/history/providers/isar_providers.dart';
 import 'package:mangayomi_core/repositories/history_repository.dart';
 import 'package:yuri_reader/modules/more/about/providers/download_file_screen.dart';
+import 'package:yuri_reader/modules/more/about/providers/extension_server_update_dialog.dart';
+import 'package:yuri_reader/modules/more/settings/browse/extension_server/extension_server_utils.dart'
+    show extensionServerCompatibility;
+import 'package:mangayomi_core/services/extension_server_update.dart'
+    show findAvailableExtensionServerUpdate;
 import 'package:mangayomi_core/modules/more/providers/downloaded_only_state_provider.dart';
 import 'package:yuri_reader/modules/more/settings/reader/providers/reader_state_provider.dart';
 import 'package:mangayomi_core/modules/more/settings/appearance/providers/floating_navigation_bar_state_provider.dart';
@@ -28,6 +33,7 @@ import 'package:yuri_reader/modules/more/about/providers/check_for_update.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/auto_backup.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
 import 'package:yuri_reader/router/router.dart';
+import 'package:mangayomi_core/services/sync_host/sync_host_controller.dart';
 import 'package:mangayomi_core/services/sync_server.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 import 'package:yuri_reader/modules/manga/detail/providers/state_providers.dart';
@@ -167,6 +173,9 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       if (mounted) {
         context.go(_defaultLocation);
         _initializeTimers();
+        if (ref.read(synchingProvider(syncId: 1)).hostEnabled) {
+          ref.read(syncHostControllerProvider.notifier).start();
+        }
         _initializeProviders();
       }
     });
@@ -182,9 +191,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
     final syncPrefs = ref.read(synchingProvider(syncId: 1));
     final freq = syncPrefs.autoSyncFrequency;
-    if (syncPrefs.syncOn &&
-        freq > 0 &&
-        (syncPrefs.authToken?.isNotEmpty ?? false)) {
+    if (syncPrefs.syncOn && freq > 0 && syncPrefs.isConnected) {
       _syncTimer = Timer.periodic(Duration(seconds: freq), _onSyncTimerTick);
     }
   }
@@ -223,7 +230,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       _rescheduleSyncTimer();
     });
 
-    // Listen to changes in sync preferences (frequency, syncOn, login/logout)
+    // Listen to changes in sync preferences (frequency, syncOn, host)
     // and immediately reschedule the timer and check if due.
     ref.listenManual(synchingProvider(syncId: 1), (prev, next) {
       _rescheduleSyncTimer();
@@ -252,16 +259,26 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     });
     Future.delayed(const Duration(seconds: 5), () {
       if (!mounted || isTv) return;
+      var handled = false;
       ref.listenManual<AsyncValue<UpdateInfo?>>(checkForUpdateProvider, (
         _,
         next,
       ) {
-        next.whenData((updateInfo) {
-          if (updateInfo != null && mounted) {
-            showDialog(
+        next.whenData((updateInfo) async {
+          if (handled || !mounted) return;
+          handled = true;
+          if (updateInfo != null) {
+            await showDialog(
               context: context,
               builder: (_) => DownloadFileScreen(updateAvailable: updateInfo),
             );
+            if (!mounted) return;
+          }
+          final engineUpdate = await findAvailableExtensionServerUpdate(
+            compatibility: extensionServerCompatibility,
+          );
+          if (engineUpdate != null && mounted) {
+            await showExtensionServerUpdatePrompt(context, engineUpdate);
           }
         });
       });

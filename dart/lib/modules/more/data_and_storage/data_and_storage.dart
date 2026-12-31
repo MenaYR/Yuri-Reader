@@ -11,10 +11,12 @@ import 'package:yuri_reader/modules/more/data_and_storage/providers/backup_compr
 import 'package:yuri_reader/modules/more/data_and_storage/providers/backup_encryption.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/storage_usage.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/backup_encryption_password_dialog.dart';
+import 'package:yuri_reader/modules/more/data_and_storage/widgets/data_maintenance_tiles.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/rollback_last_change_tile.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/source_management_tiles.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/widgets/unified_restore.dart';
 import 'package:mangayomi_core/modules/more/settings/downloads/providers/downloads_state_provider.dart';
+import 'package:mangayomi_core/providers/backup_preferences_providers.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
 import 'package:mangayomi_core/services/backup_password_storage.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
@@ -31,6 +33,7 @@ class DataAndStorage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final backupFrequency = ref.watch(backupFrequencyStateProvider);
+    final autoBackupRetention = ref.watch(autoBackupRetentionProvider);
     final autoBackupLocation = ref.watch(autoBackupLocationStateProvider);
     final downloadLocationState = ref.watch(downloadLocationStateProvider);
     final totalChapterCacheSize = ref.watch(totalChapterCacheSizeStateProvider);
@@ -246,10 +249,27 @@ class DataAndStorage extends ConsumerWidget {
                 style: TextStyle(fontSize: 11, color: context.secondaryColor),
               ),
             ),
+            ListTile(
+              onTap: () => context.push('/backups'),
+              title: Text(l10n.backups),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
             const RollbackLastChangeTile(),
             const MissingSourceCheckTile(),
             const DeleteSourceTile(),
             const MergeDuplicateMangaTile(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
+              child: Row(
+                children: [
+                  Text(
+                    l10n.group_cleanup,
+                    style: TextStyle(fontSize: 13, color: context.primaryColor),
+                  ),
+                ],
+              ),
+            ),
+            const DataMaintenanceTiles(),
             ListTile(
               onTap: () {
                 showDialog(
@@ -305,6 +325,67 @@ class DataAndStorage extends ConsumerWidget {
               title: Text(l10n.backup_frequency),
               subtitle: Text(
                 _getBackupFrequencyList(context)[backupFrequency],
+                style: TextStyle(fontSize: 11, color: context.secondaryColor),
+              ),
+            ),
+            ListTile(
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (context) {
+                    const options = [0, 3, 5, 10, 20];
+                    return AlertDialog(
+                      title: Text(l10n.auto_backup_retention),
+                      content: SizedBox(
+                        width: context.width(0.8),
+                        child: RadioGroup(
+                          groupValue: autoBackupRetention,
+                          onChanged: (value) {
+                            ref
+                                .read(autoBackupRetentionProvider.notifier)
+                                .set(value!);
+                            Navigator.pop(context);
+                          },
+                          child: SuperListView.builder(
+                            shrinkWrap: true,
+                            itemCount: options.length,
+                            itemBuilder: (context, index) {
+                              final value = options[index];
+                              return RadioListTile(
+                                dense: true,
+                                contentPadding: const EdgeInsets.all(0),
+                                value: value,
+                                title: Text(
+                                  _backupRetentionLabel(context, value),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      actions: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                Navigator.pop(context);
+                              },
+                              child: Text(
+                                l10n.cancel,
+                                style: TextStyle(color: context.primaryColor),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+              title: Text(l10n.auto_backup_retention),
+              subtitle: Text(
+                _backupRetentionLabel(context, autoBackupRetention),
                 style: TextStyle(fontSize: 11, color: context.secondaryColor),
               ),
             ),
@@ -447,6 +528,16 @@ class DataAndStorage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The stored retention as a label. There is no singular l10n key, so 1 is
+/// the one literal exception; it is not offered in the dialog but may remain
+/// from an older or hand-edited value.
+String _backupRetentionLabel(BuildContext context, int value) {
+  final l10n = l10nLocalizations(context)!;
+  if (value <= 0) return l10n.backup_retention_keep_all;
+  if (value == 1) return '1 backup';
+  return l10n.backup_retention_count(value);
 }
 
 List<String> _getBackupFrequencyList(BuildContext context) {

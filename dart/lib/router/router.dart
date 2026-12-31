@@ -20,6 +20,7 @@ import 'package:yuri_reader/modules/mass_migration/mass_migration_source_selecti
 import 'package:yuri_reader/modules/manga/detail/widgets/recommendation_screen.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/related_screen.dart';
 import 'package:yuri_reader/modules/manga/detail/widgets/watch_order_screen.dart';
+import 'package:yuri_reader/modules/more/data_and_storage/backups_screen.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/create_backup.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/data_and_storage.dart';
 import 'package:yuri_reader/modules/more/settings/appearance/custom_navigation_settings.dart';
@@ -37,6 +38,7 @@ import 'package:yuri_reader/modules/updates/updates_screen.dart';
 import 'package:yuri_reader/modules/more/categories/categories_screen.dart';
 import 'package:yuri_reader/modules/more/settings/downloads/downloads_screen.dart';
 import 'package:yuri_reader/modules/more/settings/player/player_screen.dart';
+import 'package:yuri_reader/modules/more/settings/sync/device_sync/device_sync_screen.dart';
 import 'package:yuri_reader/modules/more/settings/sync/sync.dart';
 import 'package:yuri_reader/modules/more/settings/track/track.dart';
 import 'package:yuri_reader/modules/webview/webview.dart';
@@ -225,6 +227,7 @@ class RouterNotifier extends ChangeNotifier {
     _genericRoute(name: "openSourceLicenses", child: const LicensesScreen()),
     _genericRoute(name: "track", child: const TrackScreen()),
     _genericRoute(name: "sync", child: const SyncScreen()),
+    _genericRoute(name: "deviceSync", child: const DeviceSyncScreen()),
     _genericRoute<ItemType>(
       name: "sourceFilter",
       builder: (itemType) => SourcesFilterScreen(itemType: itemType),
@@ -269,6 +272,7 @@ class RouterNotifier extends ChangeNotifier {
       builder: (source) => CreateExtension(editSource: source),
     ),
     _genericRoute(name: "createBackup", child: const CreateBackup()),
+    _genericRoute(name: "backups", child: const BackupsScreen()),
     _genericRoute(
       name: "customNavigationSettings",
       child: const CustomNavigationSettings(),

@@ -38,8 +38,11 @@ import 'package:yuri_reader/modules/manga/reader/widgets/reader_settings_modal.d
 import 'package:yuri_reader/modules/manga/reader/widgets/auto_scroll_button.dart';
 import 'package:yuri_reader/modules/manga/reader/widgets/missing_chapters_warning.dart';
 import 'package:yuri_reader/modules/manga/reader/widgets/page_indicator.dart';
+import 'package:yuri_reader/modules/manga/reader/widgets/vertical_chapter_navigator.dart';
 import 'package:yuri_reader/modules/more/settings/reader/providers/reader_state_provider.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/providers/reader_preferences_providers.dart';
+import 'package:mangayomi_core/utils/reader_prefetch_connection.dart';
 import 'package:mangayomi_core/utils/extensions/others.dart';
 import 'package:mangayomi_core/utils/extensions/chapter_extensions.dart';
 import 'package:mangayomi_core/utils/riverpod.dart';
@@ -594,10 +597,19 @@ class _MangaChapterPageGalleryState
     }
   }
 
+  /// Opens [target] from the vertical chapter navigator.
+  void _openChapter(Chapter target) {
+    if (target == chapter) return;
+    MangaChapterPageGalleryState.setNavigatingToChapter();
+    pushReplacementMangaReaderView(context: context, chapter: target);
+  }
+
   @override
   Widget build(BuildContext context) {
     final backgroundColor = ref.watch(backgroundColorStateProvider);
     final fullScreenReader = ref.watch(fullScreenReaderStateProvider);
+    final showInCutout =
+        isMobile && ref.watch(readerShowContentInCutoutStateProvider);
     final readerMode = ref.watch(_currentReaderMode);
     if (readerMode == null) return const SizedBox.shrink();
 
@@ -713,12 +725,15 @@ class _MangaChapterPageGalleryState
           return true;
         },
         child: Material(
-          child: SafeArea(
-            top: !fullScreenReader,
-            bottom: false,
-            child: Stack(
-              children: [
-                ReaderPageContent(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              SafeArea(
+                top: !fullScreenReader && !showInCutout,
+                bottom: false,
+                left: !showInCutout,
+                right: !showInCutout,
+                child: ReaderPageContent(
                   pages: pages,
                   chapter: widget.chapter,
                   readerMode: readerMode,
@@ -786,6 +801,13 @@ class _MangaChapterPageGalleryState
                   },
                   onPageChanged: _onPageChanged,
                 ),
+              ),
+              Positioned.fill(
+                child: SafeArea(
+                  top: !fullScreenReader,
+                  bottom: false,
+                  child: Stack(
+                    children: [
                 ValueListenableBuilder<bool>(
                   valueListenable: _hasCurrentPageImageError,
                   builder: (context, hasCurrentError, child) {
@@ -1013,8 +1035,16 @@ class _MangaChapterPageGalleryState
                     _autoScroll.value = !_autoScroll.value;
                   },
                 ),
-              ],
-            ),
+                    ],
+                  ),
+                ),
+              ),
+              if (readerMode.isVerticalContinuous)
+                VerticalChapterNavigator(
+                  chapter: chapter,
+                  onChapterSelected: _openChapter,
+                ),
+            ],
           ),
         ),
       ),
@@ -1447,6 +1477,12 @@ class _MangaChapterPageGalleryState
   void _triggerNextChapterPreload() async {
     if (_isNextChapterPreloading || _isLastPageTransition) return;
     _isNextChapterPreloading = true;
+    if (!await canPrefetchReaderPages(
+      wifiOnly: ref.read(readerLoadAheadWifiOnlyStateProvider),
+    )) {
+      _isNextChapterPreloading = false;
+      return;
+    }
     try {
       if (!mounted) {
         _isNextChapterPreloading = false;
@@ -1599,6 +1635,12 @@ class _MangaChapterPageGalleryState
   Future<void> _prefetchPagesInOrder() async {
     final sessionId = ++_prefetchSessionId;
     if (pages.isEmpty) return;
+    if (!await canPrefetchReaderPages(
+      wifiOnly: ref.read(readerLoadAheadWifiOnlyStateProvider),
+    )) {
+      return;
+    }
+    if (!mounted || sessionId != _prefetchSessionId) return;
     final actualIdx = _pageViewToActualIndexSync(_currentIndex ?? 0);
     final startIdx = actualIdx.clamp(0, pages.length - 1);
 
