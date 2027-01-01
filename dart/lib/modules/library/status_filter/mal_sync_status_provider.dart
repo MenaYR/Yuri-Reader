@@ -6,6 +6,7 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi_core/database/isar.dart';
 import 'package:mangayomi_core/models/manga.dart';
 import 'package:mangayomi_core/models/track.dart';
+import 'package:yuri_reader/modules/library/providers/isar_providers.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status_prefs.dart';
 import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
@@ -13,16 +14,59 @@ import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 
 /// Loads the MAL-Sync tracked list and local match rows per library type.
+///
+/// MAL-Sync only has two tracked lists: anime and manga. Novels live on the
+/// manga list, so one list fetch updates both [ItemType.manga] and
+/// [ItemType.novel].
 class MalSyncStatusNotifier
     extends Notifier<Map<ItemType, MalSyncStatusSnapshot>> {
-  final Set<ItemType> _inFlight = {};
-  final Set<ItemType> _pending = {};
+  /// The underlying MAL-Sync lists, fetched once each per refresh round.
+  static const List<String> _listTypes = ['manga', 'anime'];
+
+  /// Minimum spacing between automatic refreshes caused by library changes,
+  /// so adding or editing titles cannot cause a refresh storm.
+  static const Duration _libraryRefreshInterval = Duration(seconds: 12);
+
+  /// Rapid MAL-Sync writes bump [malsyncSyncTick] several times; wait for the
+  /// burst to settle before reading the list again.
+  static const Duration _tickDebounce = Duration(milliseconds: 300);
+
+  final Set<String> _inFlight = {};
+  final Set<String> _pending = {};
+  final Set<String> _autoRefreshQueued = {};
+  Timer? _tickTimer;
+  Timer? _autoRefreshTimer;
+  DateTime? _lastAutoRefresh;
+
+  static String _listTypeFor(ItemType itemType) =>
+      itemType == ItemType.anime ? 'anime' : 'manga';
+
+  static List<ItemType> _itemTypesForList(String listType) =>
+      listType == 'anime'
+      ? const [ItemType.anime]
+      : const [ItemType.manga, ItemType.novel];
 
   @override
   Map<ItemType, MalSyncStatusSnapshot> build() {
-    void onTick() => refreshAll();
+    void onTick() => _scheduleSyncTickRefresh();
     malsyncSyncTick.addListener(onTick);
-    ref.onDispose(() => malsyncSyncTick.removeListener(onTick));
+
+    // Library membership changes (adding, removing or migrating a title) have
+    // to refresh the snapshot so a newly added title is classified without an
+    // app relaunch. Watching the same stream the library shows keeps this
+    // event-driven rather than polled.
+    for (final itemType in ItemType.values) {
+      ref.listen<AsyncValue<List<Manga>>>(
+        getAllMangaStreamProvider(categoryId: null, itemType: itemType),
+        (_, _) => _onLibraryChanged(itemType),
+      );
+    }
+
+    ref.onDispose(() {
+      malsyncSyncTick.removeListener(onTick);
+      _tickTimer?.cancel();
+      _autoRefreshTimer?.cancel();
+    });
     return {
       for (final itemType in ItemType.values)
         itemType: const MalSyncStatusSnapshot(),
@@ -30,51 +74,97 @@ class MalSyncStatusNotifier
   }
 
   void refreshAll() {
-    for (final itemType in ItemType.values) {
-      unawaited(refresh(itemType));
+    for (final listType in _listTypes) {
+      unawaited(_refreshList(listType));
     }
   }
 
-  Future<void> refresh(ItemType itemType) async {
-    if (_inFlight.contains(itemType)) {
-      _pending.add(itemType);
+  Future<void> refresh(ItemType itemType) =>
+      _refreshList(_listTypeFor(itemType));
+
+  /// Coalesces a burst of MAL-Sync write ticks into one refresh of both lists.
+  void _scheduleSyncTickRefresh() {
+    _tickTimer?.cancel();
+    _tickTimer = Timer(_tickDebounce, () {
+      _tickTimer = null;
+      refreshAll();
+    });
+  }
+
+  /// Schedules a throttled refresh of the list that [itemType] lives on.
+  void _onLibraryChanged(ItemType itemType) {
+    _autoRefreshQueued.add(_listTypeFor(itemType));
+    if (_autoRefreshTimer != null) return;
+    final now = DateTime.now();
+    final last = _lastAutoRefresh;
+    var delay = Duration.zero;
+    if (last != null) {
+      final elapsed = now.difference(last);
+      if (elapsed < _libraryRefreshInterval) {
+        delay = _libraryRefreshInterval - elapsed;
+      }
+    }
+    _autoRefreshTimer = Timer(delay, _flushAutoRefresh);
+  }
+
+  void _flushAutoRefresh() {
+    _autoRefreshTimer = null;
+    if (_autoRefreshQueued.isEmpty) return;
+    final listTypes = _autoRefreshQueued.toList();
+    _autoRefreshQueued.clear();
+    _lastAutoRefresh = DateTime.now();
+    for (final listType in listTypes) {
+      unawaited(_refreshList(listType));
+    }
+  }
+
+  Future<void> _refreshList(String listType) async {
+    if (_inFlight.contains(listType)) {
+      _pending.add(listType);
       return;
     }
-    _inFlight.add(itemType);
-    _update(itemType, (snapshot) => snapshot.copyWith(refreshing: true));
+    _inFlight.add(listType);
+    final itemTypes = _itemTypesForList(listType);
+    for (final itemType in itemTypes) {
+      _update(itemType, (snapshot) => snapshot.copyWith(refreshing: true));
+    }
     try {
       final entriesRaw = await YuriSyncService().entryList(
-        type: itemType == ItemType.anime ? 'anime' : 'manga',
+        type: listType,
         status: 7,
       );
       final entries = [for (final raw in entriesRaw) MalSyncEntry.fromMap(raw)];
       final tracks = _loadTracks();
-      _update(
-        itemType,
-        (_) => MalSyncStatusSnapshot(
-          entries: entries,
-          tracksByMangaId: tracks,
-          loadedOnce: true,
-          refreshing: false,
-          lastError: null,
-        ),
-      );
+      for (final itemType in itemTypes) {
+        _update(
+          itemType,
+          (_) => MalSyncStatusSnapshot(
+            entries: entries,
+            tracksByMangaId: tracks,
+            loadedOnce: true,
+            refreshing: false,
+            lastError: null,
+          ),
+        );
+      }
     } catch (error, stack) {
       developer.log(
-        'MAL-Sync status refresh failed for $itemType: $error',
+        'MAL-Sync status refresh failed for $listType: $error',
         name: 'yuri_reader',
         error: error,
         stackTrace: stack,
       );
-      _update(
-        itemType,
-        (snapshot) =>
-            snapshot.copyWith(refreshing: false, lastError: error.toString()),
-      );
+      for (final itemType in itemTypes) {
+        _update(
+          itemType,
+          (snapshot) =>
+              snapshot.copyWith(refreshing: false, lastError: error.toString()),
+        );
+      }
     } finally {
-      _inFlight.remove(itemType);
-      if (_pending.remove(itemType)) {
-        unawaited(refresh(itemType));
+      _inFlight.remove(listType);
+      if (_pending.remove(listType)) {
+        unawaited(_refreshList(listType));
       }
     }
   }
