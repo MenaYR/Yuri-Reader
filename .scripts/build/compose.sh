@@ -32,6 +32,11 @@ OVERLAY_ONLY=0
 if [ "${1:-}" = "--overlay-only" ]; then OVERLAY_ONLY=1; shift; fi
 OUT="${1:-$ROOT/.build/app}"
 CORE_OUT="$OUT/packages/mangayomi-core"
+# m_extension_server is upstream-owned: its Kotlin/Dart code carries protocol
+# literals (e.g. __mangayomi_bridge_context__, |mangayomi-memo|,
+# mangayomiMihonBridge) that the app and core Dart code match literally, so no
+# rename pass may touch this package.
+EXT_OUT="$OUT/packages/m_extension_server"
 
 if [ ! -f "$SRC/pubspec.yaml" ]; then
   echo "error: upstream mangayomi not found at $SRC" >&2
@@ -147,6 +152,7 @@ rsync -a \
 find "$OUT" -name "*.dart" \
   ! -path "$OUT/lib/src/rust/frb_generated.io.dart" \
   ! -path "$CORE_OUT/*" \
+  ! -path "$EXT_OUT/*" \
   -print0 | xargs -0 sed -i \
     -e 's|package:mangayomi/|package:yuri_reader/|g' \
     -e 's/rust_lib_mangayomi/rust_lib_yuri_reader/g'
@@ -164,6 +170,7 @@ find "$OUT" -type f \
   ! -path "$OUT/ios/*" \
   ! -path "$OUT/macos/*" \
   ! -path "$CORE_OUT/*" \
+  ! -path "$EXT_OUT/*" \
   -print0 | xargs -0 sed -i \
     -e 's/mangayomi_core/__YR_CORE_PKG__/g' \
     -e 's/mangayomi_sync/__YR_SYNC_PKG__/g' \

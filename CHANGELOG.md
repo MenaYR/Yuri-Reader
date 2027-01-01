@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### [2027-01-01]
+
+#### Changed
+- The bundled app follows the latest upstream fixes: pages animate on every
+  platform, the bottom bar and side rail stay mounted while pages open, going
+  back updates the screen at once, and reader and sync setting changes are no
+  longer overwritten by older ones
+- Flatpak releases no longer wait for the Android build to finish; Linux and
+  the Flatpak publish as soon as the checks and the Linux build pass, and the
+  Android app joins the same release when its build finishes
+
 ## Version 0.9.1
 
 ### [2027-01-01]

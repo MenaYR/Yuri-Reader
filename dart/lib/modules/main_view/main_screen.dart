@@ -460,7 +460,6 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                           child: prefersNavRail
                               ? MainTabletLayout(
                                   isLongPressed: isLongPressed,
-                                  location: location,
                                   dest: dest,
                                   currentIndex: currentIndex,
                                   route: route,
@@ -475,7 +474,6 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                             ? null
                             : MainMobileBottomNavigation(
                                 isLongPressed: isLongPressed,
-                                location: location,
                                 currentIndex: currentIndex,
                                 dest: dest,
                                 route: route,

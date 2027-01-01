@@ -104,9 +104,7 @@ dependencies:
   local_auth: ^3.0.1
   wakelock_plus: ^1.7.0
   m_extension_server:
-    git:
-      url: https://github.com/mangayomi-forked/m_extension_server.git
-      ref: f0e59810e3530c7dd2429d70ca2d6622818352db
+    path: packages/m_extension_server
   flutter_tts: ^4.2.5
   code_assets: ^2.0.0
   hooks: ^2.2.0

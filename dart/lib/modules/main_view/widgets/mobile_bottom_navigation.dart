@@ -8,7 +8,6 @@ class MainMobileBottomNavigation extends StatelessWidget {
   const MainMobileBottomNavigation({
     super.key,
     required this.isLongPressed,
-    required this.location,
     required this.currentIndex,
     required this.dest,
     required this.route,
@@ -21,7 +20,6 @@ class MainMobileBottomNavigation extends StatelessWidget {
   });
 
   final bool isLongPressed;
-  final String? location;
   final int currentIndex;
   final List<String> dest;
   final GoRouter route;
@@ -38,7 +36,7 @@ class MainMobileBottomNavigation extends StatelessWidget {
     if (useFloatingNav) {
       return SizedBox(
         width: context.width(1),
-        height: _getBottomNavigationHeight(isLongPressed, location),
+        height: _getBottomNavigationHeight(isLongPressed),
         child: FloatingNavBar(
           destinations: buildNavigationWidgetsMobile(
             ref,
@@ -57,7 +55,7 @@ class MainMobileBottomNavigation extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 0),
       width: context.width(1),
-      height: _getBottomNavigationHeight(isLongPressed, location),
+      height: _getBottomNavigationHeight(isLongPressed),
       child: NavigationBarTheme(
         data: NavigationBarThemeData(
           labelTextStyle: const WidgetStatePropertyAll(
@@ -80,25 +78,11 @@ class MainMobileBottomNavigation extends StatelessWidget {
     );
   }
 
-  static double? _getBottomNavigationHeight(
-    bool isLongPressed,
-    String? location,
-  ) {
-    if (isLongPressed) return 0;
-
-    const validLocations = {
-      '/MangaLibrary',
-      '/AnimeLibrary',
-      '/NovelLibrary',
-      '/history',
-      '/updates',
-      '/browse',
-      // MAL-Sync is one of the bar's destinations too; without it the bar
-      // vanished on that screen and leaving it needed the system back button.
-      '/malsync',
-      '/more',
-    };
-
-    return (location == null || validLocations.contains(location)) ? null : 0;
+  static double? _getBottomNavigationHeight(bool isLongPressed) {
+    // The bar stays mounted regardless of route location: pushed pages are
+    // opaque and cover the shell, and keeping the bar in place while they
+    // transition avoids the content jumping full width and the bar snapping
+    // back. Only selecting items (long press) collapses it.
+    return isLongPressed ? 0 : null;
   }
 }
