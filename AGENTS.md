@@ -96,13 +96,14 @@ Order matters, because any push to `dev` releases a version that has no tag
 yet. A version number on `dev` is therefore a loaded gun: it fires on the
 next push by anyone.
 
-1. The app-engine pin must be a commit the fork already published as a tag.
-   Until that build exists, the pin stays where it is and the version stays at
-   the last released number.
+1. A human-requested release can ship whatever pin `dev` currently has, tagged
+   upstream or not. The tag requirement is only the bot sync gate: the bot
+   never moves the pin onto a commit that is not an upstream tag, so it waits
+   for that tag before syncing. It never blocks a human release.
 2. Then one push carries the whole decision: the new version in
-   `dart/pubspec.yaml`, the pin moved to that tag's commit, and the tracker
+   `dart/pubspec.yaml`, the pin (moved only if intended), and the tracker
    pointer if it has moved. Pushing them separately releases nothing, or
-   releases a build the fork never published.
+   releases the wrong combination.
 3. `## Unreleased` stays at the top and holds the entries not yet released; a
    released version gets its own `## Version X` section below it, never above
    it and never in place of the Unreleased heading.
