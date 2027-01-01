@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### [2027-01-02]
+
+#### Fixed
+- A newly added library title shows its MAL-Sync status without restarting the
+  app
+
+#### Changed
+- MAL-Sync's own cached title details now survive app restarts, so reopening
+  them is faster
+
 ## Version 0.9.2+1
 
 ### [2027-01-01]

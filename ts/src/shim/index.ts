@@ -2,6 +2,7 @@
 // Sets up MALSync globals for Node.js headless operation
 
 import { api } from './api';
+import { persistentLocalStorage } from './localstorage';
 import { con } from './console';
 import * as utils from './utils';
 import { emitter, globalEmit } from './emitter';
@@ -9,6 +10,7 @@ import { j } from './jquery';
 
 // Declare globals that MALSync code expects
 (global as any).api = api;
+(global as any).localStorage = persistentLocalStorage;
 (global as any).con = con;
 (global as any).utils = utils;
 (global as any).emitter = emitter;
@@ -152,7 +154,7 @@ function memoryStorageArea(area: Record<string, unknown>) {
 (global as any).window = {
   location: { href: '' },
   history: { replaceState: () => {} },
-  localStorage: undefined,
+  localStorage: persistentLocalStorage,
   sessionStorage: {
     getItem: () => null,
     setItem: () => {},

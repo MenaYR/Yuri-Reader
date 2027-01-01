@@ -9,7 +9,7 @@ import * as os from 'os';
 // Where the service keeps its two files. A phone has no home directory the
 // service may write to, so the app passes this folder; a desktop install that
 // sets nothing keeps the old ~/.yuri-sync place.
-const DATA_DIR =
+export const DATA_DIR =
   process.env.YURISYNC_DATA_DIR || path.join(os.homedir(), '.yuri-sync');
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const STORAGE_FILE = path.join(DATA_DIR, 'storage.json');
