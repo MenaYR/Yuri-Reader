@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## Version 0.9.3
+
 ### [2027-01-02]
 
 #### Fixed
@@ -17,6 +19,10 @@
 - Reading an already tracked chapter no longer makes an extra MAL-Sync request
 
 #### Changed
+- The bundled app follows the latest upstream fixes: the reader and player
+  take the desktop window full screen as they open and give it back cleanly
+  when leaving, automatic full screen works on Wayland again, and typed dialogs
+  cancel correctly
 - MAL-Sync's own cached title details now survive app restarts, so reopening
   them is faster
 
