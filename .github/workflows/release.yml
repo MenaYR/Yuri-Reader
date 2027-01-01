@@ -11,9 +11,11 @@ name: release
 # - The gate skips a version that is already tagged, which is every push that
 #   changes no version.
 # - Both platform builds and the Flatpak are done by the shared release-build.yml.
-#   Only after every one of them succeeded does it create v<version> and the
-#   release, so a failed platform leaves nothing to clean up and the next push
-#   retries.
+#   Its analysis gate plus each platform's own build gates that platform's
+#   publish: Linux and the Flatpak publish as soon as Linux is ready, without
+#   waiting for Android (or any future platform), and Android attaches its APK
+#   to the same release when it finishes. A platform build failure only blocks
+#   that platform's asset.
 on:
   push:
     branches: [dev]

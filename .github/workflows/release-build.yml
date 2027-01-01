@@ -13,9 +13,13 @@ name: release-build
 # (release-bot.yml builds it to run the bridge checks) hands the same artifact
 # over with `sidecar: false` instead of building it twice.
 #
-# The tag is created by the `release` job, which only runs after every platform
-# build succeeded: a platform that fails leaves no tag and no release behind,
-# and the next push retries the whole thing.
+# Publishing is per platform. The `analyze` job is the shared gate, and each
+# platform's publish job (`release-linux`, `release-android`) waits for that
+# gate plus its own build: whichever publish job gets there first creates the
+# v<version> tag and the GitHub release, and the other attaches its asset to
+# the same release when its build finishes. Linux and the Flatpak therefore
+# publish without waiting for Android (or any future platform), and a platform
+# build failure only blocks that platform's asset, not the release itself.
 on:
   workflow_call:
     inputs:
@@ -71,6 +75,26 @@ permissions:
   id-token: write
 
 jobs:
+  # The publishing gate. Builds do not wait on it; only the publish jobs do.
+  analyze:
+    name: analyze
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Analyze
+        run: ./entry.sh analyze --no-fatal-infos --no-fatal-warnings
+
   sidecar:
     name: sidecar
     # Nothing to feed when no bundle is built, and the caller may have built it.
@@ -325,13 +349,16 @@ jobs:
           name: android-apk
           path: yuri-reader-*.apk
 
-  release:
-    name: release
-    needs: [sidecar, build-linux, build-android]
+  # Publishes the Linux bundle as soon as the analysis gate and the Linux build
+  # passed, without waiting for Android (or any future platform).
+  release-linux:
+    name: release-linux
+    needs: [analyze, build-linux]
     # A status check is needed so an unselected platform (skipped build) does
-    # not skip the release; !failure() so a failed build still blocks it, and
-    # that is what keeps a tag off a commit that did not build.
-    if: ${{ !cancelled() && !failure() }}
+    # not skip publishing; !failure() requires the analysis gate and the Linux
+    # build to have passed, and that is what keeps a tag off a commit that did
+    # not build.
+    if: ${{ !cancelled() && !failure() && inputs.linux }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -341,13 +368,96 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Download the Linux bundle
-        if: needs.build-linux.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: linux-bundle
 
+      - name: Tag the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.version }}"
+          [ -n "$VERSION" ] || VERSION="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
+          test -n "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          TAG="v${VERSION}"
+          tags="$(git ls-remote --tags --refs origin "refs/tags/$TAG")"
+          if [ -n "$tags" ]; then
+            # A re-pack of an already released version keeps the tag it has.
+            echo "$TAG already exists; leaving it"
+          else
+            git tag "$TAG" HEAD
+            if git push origin "refs/tags/$TAG"; then
+              echo "tagged $(git rev-parse --short HEAD) as $TAG"
+            else
+              # The other publish job can create the same tag concurrently;
+              # continue when it now exists on the remote.
+              tags="$(git ls-remote --tags --refs origin "refs/tags/$TAG")"
+              if [ -n "$tags" ]; then
+                echo "$TAG was created concurrently; leaving it"
+              else
+                echo "::error::could not create $TAG"
+                exit 1
+              fi
+            fi
+          fi
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if ! gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "Yuri-Reader $TAG" \
+              --notes "Built from $(git rev-parse --short HEAD)"; then
+              # The other publish job can create the release concurrently;
+              # continue when it now exists.
+              gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || {
+                echo "::error::could not create the release $TAG"
+                exit 1
+              }
+            fi
+          fi
+          # Upload only the assets this run built. A normal run adds only the
+          # ones the release is missing; a pack with replace=true overwrites.
+          assets=(yuri-reader-linux.tar.gz)
+          existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json assets -q '.assets[].name')"
+          for asset in "${assets[@]}"; do
+            if grep -qxF "$asset" <<<"$existing"; then
+              if [ "$REPLACE" = "true" ]; then
+                echo "replacing $asset on $TAG"
+                gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+              else
+                echo "$asset is already on $TAG - leaving it"
+              fi
+            else
+              gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+
+  # Attaches the APK to the same release once the analysis gate and the Android
+  # build passed; it creates the tag and release itself when Android finishes
+  # first.
+  release-android:
+    name: release-android
+    needs: [analyze, build-android]
+    if: ${{ !cancelled() && !failure() && inputs.android }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.ref || github.ref }}
+
       - name: Download the APK
-        if: needs.build-android.result == 'success'
         uses: actions/download-artifact@v8
         with:
           name: android-apk
@@ -368,8 +478,19 @@ jobs:
             echo "$TAG already exists; leaving it"
           else
             git tag "$TAG" HEAD
-            git push origin "refs/tags/$TAG"
-            echo "tagged $(git rev-parse --short HEAD) as $TAG"
+            if git push origin "refs/tags/$TAG"; then
+              echo "tagged $(git rev-parse --short HEAD) as $TAG"
+            else
+              # The other publish job can create the same tag concurrently;
+              # continue when it now exists on the remote.
+              tags="$(git ls-remote --tags --refs origin "refs/tags/$TAG")"
+              if [ -n "$tags" ]; then
+                echo "$TAG was created concurrently; leaving it"
+              else
+                echo "::error::could not create $TAG"
+                exit 1
+              fi
+            fi
           fi
 
       - name: Create or update the release
@@ -380,17 +501,22 @@ jobs:
           set -euo pipefail
           TAG="v${VERSION}"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
+            if ! gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --title "Yuri-Reader $TAG" \
-              --notes "Built from $(git rev-parse --short HEAD)"
+              --notes "Built from $(git rev-parse --short HEAD)"; then
+              # The other publish job can create the release concurrently;
+              # continue when it now exists.
+              gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || {
+                echo "::error::could not create the release $TAG"
+                exit 1
+              }
+            fi
           fi
           # Upload only the assets this run built. A normal run adds only the
           # ones the release is missing; a pack with replace=true overwrites.
-          assets=()
-          [ -f yuri-reader-linux.tar.gz ] && assets+=(yuri-reader-linux.tar.gz)
-          [ -f "yuri-reader-${VERSION}.apk" ] && assets+=("yuri-reader-${VERSION}.apk")
+          assets=("yuri-reader-${VERSION}.apk")
           existing="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json assets -q '.assets[].name')"
           for asset in "${assets[@]}"; do
@@ -408,10 +534,12 @@ jobs:
 
   flatpak:
     name: flatpak
-    needs: [release]
-    # The builds upstream of `release` are skipped when unselected, and a
-    # skipped job propagates unless the `if` contains a status function.
-    if: ${{ !cancelled() && !failure() && inputs.flatpak }}
+    needs: [release-linux]
+    # The jobs upstream of `release-linux` are skipped when unselected, and a
+    # skipped job propagates unless the `if` contains a status function. The
+    # Flatpak downloads the Linux asset from the release, so it needs the
+    # Linux publish to have run.
+    if: ${{ !cancelled() && !failure() && inputs.flatpak && inputs.linux }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

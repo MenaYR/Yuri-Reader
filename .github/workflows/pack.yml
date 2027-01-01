@@ -4,13 +4,17 @@ name: pack
 # without opening the (admin-only) job logs.
 run-name: "pack linux=${{ inputs.linux }} android=${{ inputs.android }} flatpak=${{ inputs.flatpak }} replace=${{ inputs.replace }} version=${{ inputs.version }}"
 
-# Manual re-pack. Tick only the platforms you want, so a Linux re-pack does not
-# wait on the ~30-minute Android build. It bypasses every gate: no gate whatever
-# version you name is tagged, and the version in "version" (or the one the tree
-# carries) is what gets built and attached. "replace" overwrites the existing
-# assets instead of adding only the missing ones, and "ref" re-packs an older
-# commit, such as a tag. It calls the same shared release-build.yml everything else
-# uses.
+# Manual re-pack. Tick only the platforms you want: the analysis gate plus each
+# platform's own build gates that platform's publish, so a Linux re-pack
+# publishes without waiting on the ~30-minute Android build, and Android
+# attaches its APK to the same release when it finishes. A platform build
+# failure only blocks that platform's asset. The Flatpak republishes from the
+# Linux asset, so it needs the Linux box ticked. It bypasses every gate: no gate
+# whatever version you name is tagged, and the version in "version" (or the one
+# the tree carries) is what gets built and attached. "replace" overwrites the
+# existing assets instead of adding only the missing ones, and "ref" re-packs an
+# older commit, such as a tag. It calls the same shared release-build.yml
+# everything else uses.
 on:
   workflow_dispatch:
     inputs:

@@ -19,9 +19,11 @@ name: release-bot
 # which is what stops the same version from being released twice.
 #
 # The changelog is written after the build, as its own commit: a dated versioned
-# section once the tag exists, or a line under `## Unreleased` when the build
-# failed and the version was therefore never released. It never decides what is
-# built or tagged.
+# section when the whole build succeeded, or a line under `## Unreleased` when a
+# platform build failed. Note the tag and release may still exist in the failed
+# case, because the analysis gate plus each platform's own build gates that
+# platform's publish: a failed platform only blocks its own asset. The
+# changelog never decides what is built or tagged.
 on:
   schedule:
     - cron: '0 2 * * *'   # daily 02:00 UTC (10:00 +0800)
