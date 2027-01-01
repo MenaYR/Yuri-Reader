@@ -12,6 +12,8 @@
 - The MAL-Sync bar slides up and down as one fixed bar instead of resizing
 - The automatic progress update point matches MAL-Sync's completion percentage
   exactly
+- Reading an older chapter no longer shows a progress bar when nothing was
+  updated
 
 #### Changed
 - MAL-Sync's own cached title details now survive app restarts, so reopening

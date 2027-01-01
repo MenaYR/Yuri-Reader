@@ -291,7 +291,12 @@ extension ChapterExtension on Chapter {
       );
     }
     unawaited(
-      _syncWithConfirmations(manga, chapterNumber, matchUrl).catchError((
+      _syncWithConfirmations(
+        manga,
+        chapterNumber,
+        matchUrl,
+        manual: manual,
+      ).catchError((
         Object error,
         StackTrace stack,
       ) {
@@ -322,8 +327,9 @@ extension ChapterExtension on Chapter {
   static Future<void> _syncWithConfirmations(
     Manga manga,
     int chapterNumber,
-    String? matchUrl,
-  ) async {
+    String? matchUrl, {
+    bool manual = false,
+  }) async {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     int? total;
@@ -372,6 +378,7 @@ extension ChapterExtension on Chapter {
       url: matchUrl,
       status: statusToSet,
       score: scoreToSet,
+      manual: manual,
     );
   }
 
@@ -393,6 +400,7 @@ extension ChapterExtension on Chapter {
     String? url,
     int? status,
     int? score,
+    bool manual = false,
   }) async {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
@@ -434,6 +442,7 @@ extension ChapterExtension on Chapter {
         manga: manga,
         statusSet: status != null,
         scoreSet: score != null,
+        manual: manual,
       );
     } catch (error, stack) {
       debugPrint(
@@ -501,11 +510,15 @@ extension ChapterExtension on Chapter {
     required Manga manga,
     required bool statusSet,
     required bool scoreSet,
+    bool manual = false,
   }) {
     final hooks = ChapterTrackingHooks.instance;
     if (hooks.showFlash == null) return;
     final title = manga.name!;
     final statusKind = result['status'];
+    // MAL-Sync shows no bar when a write changes nothing (the entry already
+    // holds this chapter or a later one); only a manual send reports back.
+    if (statusKind == 'stale' && !manual) return;
     // A search that found no entry says so; the reply carries no progress or
     // status for the bar to show.
     if (statusKind == 'not_found') {
