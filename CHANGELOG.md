@@ -7,6 +7,8 @@
 #### Fixed
 - A newly added library title shows its MAL-Sync status without restarting the
   app
+- The reader's Send progress button now shows a response and reports the
+  result or the error
 
 #### Changed
 - MAL-Sync's own cached title details now survive app restarts, so reopening

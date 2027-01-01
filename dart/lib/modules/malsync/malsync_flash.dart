@@ -15,6 +15,11 @@ final ValueNotifier<int> malsyncCompletionPercentage = ValueNotifier<int>(90);
 OverlayEntry? _activeConfirm;
 VoidCallback? _activeConfirmCancel;
 
+/// The flash bar currently on screen; a new answer replaces it so two bars
+/// never stack over each other.
+OverlayEntry? _activeFlash;
+VoidCallback? _activeFlashDismiss;
+
 /// MAL-Sync's `flashm` bar, replicated from `utils/general.ts`: a fixed bar at
 /// the bottom, centered, `max-width: 60%`, `background: #323232` (or `#3e0808`
 /// on error), white 14px text, `padding: 14px 24px`, `border-radius: 2px`, with
@@ -30,9 +35,13 @@ void showMalSyncFlash(
   SyncReport? report,
   VoidCallback? onUndo,
   VoidCallback? onWrong,
+  bool sticky = false,
 }) {
   final overlay = navigatorKey.currentState?.overlay;
   if (overlay == null) return;
+  // One bar at a time: a result replaces the pending bar (or a previous
+  // answer) instead of stacking over it.
+  _activeFlashDismiss?.call();
   // The write answered but wrote nothing: the bar says why, once.
   final allFailed = report?.allFailed ?? false;
   // Nothing written means nothing to undo; a reply with no report (an older
@@ -49,6 +58,10 @@ void showMalSyncFlash(
   void takeDown() {
     if (removed) return;
     removed = true;
+    if (identical(_activeFlash, entry)) {
+      _activeFlash = null;
+      _activeFlashDismiss = null;
+    }
     entry.remove();
   }
 
@@ -57,6 +70,7 @@ void showMalSyncFlash(
       message: shownMessage,
       error: error || allFailed,
       details: details,
+      sticky: sticky,
       onUndo: onUndo == null || !canUndo
           ? null
           : () {
@@ -72,6 +86,8 @@ void showMalSyncFlash(
       onDone: takeDown,
     ),
   );
+  _activeFlash = entry;
+  _activeFlashDismiss = takeDown;
   overlay.insert(entry);
 }
 
@@ -102,12 +118,17 @@ class MalSyncFlashBar extends StatefulWidget {
     required this.onDone,
     this.error = false,
     this.details = const [],
+    this.sticky = false,
     this.onUndo,
     this.onWrong,
   });
 
   final String message;
   final bool error;
+
+  /// Stays up until another bar replaces it; used for the pending state while
+  /// the tracker is answering.
+  final bool sticky;
 
   /// One short line per service the sync reached, under the message.
   final List<String> details;
@@ -130,6 +151,7 @@ class _MalSyncFlashBarState extends State<MalSyncFlashBar> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _visible = true);
     });
+    if (widget.sticky) return;
     // delay(4000), then collapse to the 8px sliver.
     Timer(const Duration(milliseconds: 4800), () {
       if (mounted) setState(() => _collapsed = true);

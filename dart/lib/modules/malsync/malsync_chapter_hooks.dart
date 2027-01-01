@@ -114,6 +114,7 @@ void _showFlash(
   Map<String, dynamic>? result,
   Future<void> Function()? onUndo,
   void Function()? onWrong,
+  bool? sticky,
 }) {
   showMalSyncFlash(
     message,
@@ -121,5 +122,6 @@ void _showFlash(
     report: result == null ? null : SyncReport.read(result),
     onUndo: onUndo == null ? null : () => unawaited(onUndo()),
     onWrong: onWrong,
+    sticky: sticky ?? false,
   );
 }

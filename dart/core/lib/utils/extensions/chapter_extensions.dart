@@ -246,6 +246,12 @@ extension ChapterExtension on Chapter {
       if (kDebugMode) {
         debugPrint('[TrackUpdate] manga is null, aborting');
       }
+      if (manual) {
+        ChapterTrackingHooks.instance.showFlash?.call(
+          'Could not send progress\nThis chapter has no title',
+          error: true,
+        );
+      }
       return;
     }
     final chapterNumber = ChapterRecognition().parseEpisodeNumber(
@@ -276,7 +282,37 @@ extension ChapterExtension on Chapter {
         'chapterNumber=$chapterNumber',
       );
     }
-    unawaited(_syncWithConfirmations(manga, chapterNumber, matchUrl));
+    if (manual) {
+      // A tracker answer takes a search and a write; acknowledge the tap at
+      // once with a sticky bar the result replaces when it arrives.
+      ChapterTrackingHooks.instance.showFlash?.call(
+        '${manga.name}\nSending progress...',
+        sticky: true,
+      );
+    }
+    unawaited(
+      _syncWithConfirmations(manga, chapterNumber, matchUrl).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        debugPrint(
+          '[MALSyncTrace] ${DateTime.now().toIso8601String()} sync failed '
+          'title=${manga.name} error=$error\n$stack',
+        );
+        ChapterTrackingHooks.instance.showFlash?.call(
+          '${manga.name}\nCould not send progress: '
+          '${_errorReason(error)}',
+          error: true,
+        );
+      }),
+    );
+  }
+
+  /// The message of an error without the `Exception: ` prefix the bridge
+  /// adds around a plain refusal, so the bar reads as one line.
+  static String _errorReason(Object error) {
+    final text = error.toString();
+    return text.startsWith('Exception: ') ? text.substring(11) : text;
   }
 
   /// The MAL-Sync-style question before a bump: "Set as completed?" when the
@@ -361,7 +397,13 @@ extension ChapterExtension on Chapter {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     final trackAuto = ChapterTrackingHooks.instance.trackAuto;
-    if (trackAuto == null) return;
+    if (trackAuto == null) {
+      ChapterTrackingHooks.instance.showFlash?.call(
+        '$title\nCould not send progress: the tracking service is unavailable',
+        error: true,
+      );
+      return;
+    }
     if (kDebugMode) {
       debugPrint(
         '[MALSyncTrace] ${DateTime.now().toIso8601String()} track.auto start '
@@ -397,6 +439,10 @@ extension ChapterExtension on Chapter {
       debugPrint(
         '[MALSyncTrace] ${DateTime.now().toIso8601String()} track.auto failed '
         'title=$title chapter=$chapterNumber error=$error\n$stack',
+      );
+      ChapterTrackingHooks.instance.showFlash?.call(
+        '$title\nCould not send progress: ${_errorReason(error)}',
+        error: true,
       );
     }
   }
@@ -459,6 +505,17 @@ extension ChapterExtension on Chapter {
     final hooks = ChapterTrackingHooks.instance;
     if (hooks.showFlash == null) return;
     final title = manga.name!;
+    final statusKind = result['status'];
+    // A search that found no entry says so; the reply carries no progress or
+    // status for the bar to show.
+    if (statusKind == 'not_found') {
+      hooks.showFlash?.call(
+        '$title\nNot found on the tracking service',
+        error: true,
+      );
+      return;
+    }
+    final failed = statusKind == 'failed';
     final type = result['type'] == 'anime' ? 'anime' : 'manga';
     final status = (result['entryStatus'] as num?)?.toInt() ?? 0;
     final volume = (result['volume'] as num?)?.toInt() ?? 0;
@@ -488,11 +545,14 @@ extension ChapterExtension on Chapter {
 
     final message = result['message'] is String
         ? '$title\n${result['message']}'
+        : failed
+        ? '$title\nCould not send progress'
         : parts.isEmpty
         ? title
         : '$title\n${parts.join(' | ')}';
     hooks.showFlash?.call(
       message,
+      error: failed,
       // The result carries the per-service outcomes; the app builds its report.
       result: result,
       // A refused write has nothing to undo.
