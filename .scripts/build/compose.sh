@@ -263,6 +263,9 @@ rsync -a --exclude '/vendor' --exclude '/core' "$ROOT/dart/." "$OUT/"
 for rel in \
   lib/models/tracker_library_cache.dart \
   lib/modules/manga/detail/providers/track_state_providers.dart \
+  lib/modules/manga/detail/widgets/tracker_search_widget.dart \
+  lib/modules/manga/detail/widgets/tracker_widget.dart \
+  lib/modules/manga/detail/widgets/tracking_menu.dart \
   lib/modules/more/settings/track/manage_trackers/manage_trackers.dart \
   lib/modules/more/settings/track/manage_trackers/tracking_detail.dart \
   lib/modules/tracker_library/tracker_item_card.dart \
