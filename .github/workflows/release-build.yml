@@ -690,25 +690,26 @@ jobs:
           version="${{ inputs.version }}"
           [ -n "$version" ] || version="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
           test -n "$version"
-          # This runs before `publish`, so the release is still a draft; drafts
-          # need authentication to read.
-          release="$(curl -fsSL \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${version}")"
+          tag="v${version}"
+          # This runs before `publish`, so the release is still a draft (or an
+          # already published repack). gh resolves the release by tag for both;
+          # the REST releases-by-tag endpoint does not return a draft.
+          release="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json assets,publishedAt,createdAt)"
           asset='yuri-reader-linux.tar.gz'
-          url="$(jq -r --arg asset "$asset" \
-            '.assets[] | select(.name == $asset) | .browser_download_url' \
-            <<<"$release")"
-          test -n "$url" && test "$url" != null
+          existing="$(jq -r '.assets[].name' <<<"$release")"
+          grep -qxF "$asset" <<<"$existing" || {
+            echo "::error::release $tag has no asset $asset"
+            exit 1
+          }
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$asset" --dir "$RUNNER_TEMP" --clobber
           archive="$RUNNER_TEMP/$asset"
-          curl -fsSL --retry 3 --retry-all-errors \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -o "$archive" "$url"
+          test -f "$archive"
           sha256="$(sha256sum "$archive" | cut -d' ' -f1)"
           size="$(stat -c%s "$archive")"
-          # A draft has no published_at; fall back to created_at for the date.
-          date="$(jq -r '.published_at // .created_at' <<<"$release" | cut -c1-10)"
+          # A draft has no published date; fall back to its creation date.
+          date="$(jq -r '.publishedAt // .createdAt' <<<"$release" | cut -c1-10)"
           printf 'version=%s\nsha256=%s\nsize=%s\ndate=%s\n' \
             "$version" "$sha256" "$size" "$date" >> "$GITHUB_OUTPUT"
 
