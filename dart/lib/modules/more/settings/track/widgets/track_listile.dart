@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mangayomi_core/models/track.dart';
 import 'package:mangayomi_core/models/track_preference.dart';
 import 'package:mangayomi_core/modules/more/settings/track/providers/track_providers.dart';
+import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
+    show malsyncSyncTick;
 import 'package:yuri_reader/modules/more/widgets/dialog_actions.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:mangayomi_core/utils/constant.dart';
@@ -96,6 +98,7 @@ Future<void> _logOut(WidgetRef ref, int syncId) async {
   if (provider == null) return;
   try {
     await YuriSyncService().authLogout(provider);
+    malsyncSyncTick.value++;
   } catch (error) {
     debugPrint('[TrackListile] bridge sign-out failed: $error');
   }

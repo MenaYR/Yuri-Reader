@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:yuri_reader/models/list_sync_update.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_cards.dart';
+import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
+    show malsyncSyncTick;
 import 'package:yuri_reader/modules/malsync/malsync_provider_tile.dart';
 import 'package:yuri_reader/modules/malsync/malsync_sign_in_webview.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
@@ -226,6 +228,7 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
         missing: missing,
         type: _type,
       );
+      malsyncSyncTick.value++;
       if (mounted) setState(() => _written = written);
     } catch (error) {
       debugPrint('[MalsyncListSync] run for $_type failed: $error');
@@ -333,6 +336,7 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
       }
       return;
     }
+    malsyncSyncTick.value++;
     if (mounted) await _load();
   }
 
@@ -374,6 +378,7 @@ class _MalSyncListSyncScreenState extends State<MalSyncListSyncScreen> {
     setState(() => _busy.add(name));
     try {
       await YuriSyncService().authLogout(_bridgeName(name));
+      malsyncSyncTick.value++;
     } catch (error) {
       debugPrint('[MalsyncListSync] $name sign-out failed: $error');
       if (mounted) {

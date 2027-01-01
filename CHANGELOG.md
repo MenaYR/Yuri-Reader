@@ -4,6 +4,12 @@
 
 ### [2027-01-01]
 
+#### Added
+- The library filters by MAL-Sync status with chips for Reading, Plan to Read,
+  Completed, On Hold, Rereading, Dropped and Untracked; the chosen chip and
+  visible chips are remembered per media type, and the bar scrolls with touch,
+  mouse drag or the wheel
+
 #### Fixed
 - The MAL-Sync panel fills the width of its row instead of sitting centered
   with wide side margins

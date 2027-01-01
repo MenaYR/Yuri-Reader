@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:yuri_reader/modules/malsync/malsync_meta_sections.dart';
+import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
+    show malsyncSyncTick;
 import 'package:yuri_reader/modules/malsync/malsync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -119,6 +121,7 @@ class _MalSyncEntryScreenState extends State<MalSyncEntryScreen> {
         status: status,
         score: score,
       );
+      malsyncSyncTick.value++;
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -169,6 +172,7 @@ class _MalSyncEntryScreenState extends State<MalSyncEntryScreen> {
         url: _url,
         type: _isManga ? 'manga' : 'anime',
       );
+      malsyncSyncTick.value++;
       if (mounted) setState(() => _onList = false);
     } catch (e) {
       if (!mounted) return;
@@ -188,6 +192,7 @@ class _MalSyncEntryScreenState extends State<MalSyncEntryScreen> {
         type: _isManga ? 'manga' : 'anime',
         status: 6,
       );
+      malsyncSyncTick.value++;
       if (mounted) setState(() => _applyEntry(entry));
     } catch (e) {
       if (!mounted) return;

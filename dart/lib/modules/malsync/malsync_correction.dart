@@ -5,6 +5,8 @@ import 'package:isar_community/isar.dart';
 import 'package:mangayomi_core/database/isar.dart';
 import 'package:mangayomi_core/models/manga.dart';
 import 'package:mangayomi_core/models/track.dart';
+import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
+    show malsyncSyncTick;
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/utils/cached_network.dart';
@@ -73,6 +75,7 @@ void setMalSyncMatch({
     ..trackingUrl = url
     ..updatedAt = DateTime.now().millisecondsSinceEpoch;
   isar.writeTxnSync(() => isar.tracks.putSync(track));
+  malsyncSyncTick.value++;
 }
 
 /// malsync's own correction panel: the entry this title matched, and a search

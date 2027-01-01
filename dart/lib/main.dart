@@ -45,6 +45,7 @@ import 'package:mangayomi_core/utils/app_globals.dart';
 import 'package:mangayomi_core/utils/discord_rpc.dart';
 import 'package:mangayomi_core/services/crash_native.dart';
 import 'package:mangayomi_core/services/crash_report.dart';
+import 'package:yuri_reader/modules/library/status_filter/library_status_prefs.dart';
 import 'package:mangayomi_core/utils/log/logger.dart';
 import 'package:mangayomi_core/utils/client_id.dart';
 import 'package:mangayomi_core/utils/platform_utils.dart';
@@ -140,6 +141,9 @@ void main(List<String> args) async {
       // path or opens a database. The marker in app-support wins; otherwise an
       // existing install keeps its folder.
       await StorageProvider.initDataDirectory();
+      // Library status chips read their saved selection before the first
+      // library build, so the chosen chip is in place without a flash.
+      await LibraryStatusPrefsStore.instance.load();
       // Don't force the Android "all files access" (MANAGE_EXTERNAL_STORAGE)
       // prompt at launch. The database lives in scoped app storage, so the app
       // can start, browse and read online without it. The permission is still

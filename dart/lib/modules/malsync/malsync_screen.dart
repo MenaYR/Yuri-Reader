@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:yuri_reader/modules/malsync/malsync_entry_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
+import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
+    show malsyncSyncTick;
 import 'package:yuri_reader/modules/malsync/malsync_settings_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -80,6 +82,7 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
         _entries = entries;
         _loading = false;
       });
+      malsyncSyncTick.value++;
     } catch (e) {
       if (!mounted) return;
       setState(() {

@@ -170,6 +170,7 @@ class _MalSyncPanelState extends State<MalSyncPanel> {
         status: status,
         score: score,
       );
+      malsyncSyncTick.value++;
       return true;
     } catch (e) {
       if (!mounted) return false;
@@ -204,6 +205,7 @@ class _MalSyncPanelState extends State<MalSyncPanel> {
         type: widget.type,
         status: 6,
       );
+      malsyncSyncTick.value++;
       if (mounted) setState(() => _applyEntry(entry));
     } catch (e) {
       if (!mounted) return;

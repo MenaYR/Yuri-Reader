@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
+import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
+    show malsyncSyncTick;
 import 'package:yuri_reader/modules/malsync/malsync_sign_in_webview.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -144,6 +146,7 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     }
     try {
       await YuriSyncService().setSetting(key, value);
+      malsyncSyncTick.value++;
     } catch (e) {
       debugPrint('[MalsyncSettings] could not save $key: $e');
       if (!mounted) return;
@@ -225,6 +228,7 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
     final service = MalSyncStyle.serviceName('${_settings['syncMode'] ?? ''}');
     try {
       await YuriSyncService().authLogout(provider);
+      malsyncSyncTick.value++;
     } catch (e) {
       debugPrint('[MalsyncSettings] could not sign out of $provider: $e');
       if (!mounted) return;
@@ -278,6 +282,7 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
       _profile = null;
       _profileProvider = null;
     });
+    malsyncSyncTick.value++;
     await _load();
   }
 
