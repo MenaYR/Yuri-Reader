@@ -12,10 +12,11 @@ name: release
 #   changes no version.
 # - Both platform builds and the Flatpak are done by the shared release-build.yml.
 #   Its analysis gate plus each platform's own build gates that platform's
-#   publish: Linux and the Flatpak publish as soon as Linux is ready, without
-#   waiting for Android (or any future platform), and Android attaches its APK
-#   to the same release when it finishes. A platform build failure only blocks
-#   that platform's asset.
+#   publish: Linux and the Flatpak attach their asset as soon as Linux is ready,
+#   without waiting for Android (or any future platform), and Android attaches
+#   its APK to the same release when it finishes. The release is created as a
+#   draft and becomes public only after every selected platform's asset is
+#   attached; a platform failure leaves it as a draft.
 on:
   push:
     branches: [dev]

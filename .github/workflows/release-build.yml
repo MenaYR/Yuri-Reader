@@ -16,10 +16,13 @@ name: release-build
 # Publishing is per platform. The `analyze` job is the shared gate, and each
 # platform's publish job (`release-linux`, `release-android`) waits for that
 # gate plus its own build: whichever publish job gets there first creates the
-# v<version> tag and the GitHub release, and the other attaches its asset to
-# the same release when its build finishes. Linux and the Flatpak therefore
-# publish without waiting for Android (or any future platform), and a platform
-# build failure only blocks that platform's asset, not the release itself.
+# v<version> tag and the GitHub release as a draft, and the other attaches its
+# asset to the same draft release when its build finishes. The `publish` job
+# then verifies every selected platform's asset is attached and makes the draft
+# public; until it runs, the release stays a draft. Linux and the Flatpak
+# therefore publish without waiting for Android (or any future platform), and
+# a platform build failure leaves the release as a draft rather than publishing
+# a partial release.
 on:
   workflow_call:
     inputs:
@@ -349,8 +352,9 @@ jobs:
           name: android-apk
           path: yuri-reader-*.apk
 
-  # Publishes the Linux bundle as soon as the analysis gate and the Linux build
-  # passed, without waiting for Android (or any future platform).
+  # Attaches the Linux bundle to the draft release as soon as the analysis gate
+  # and the Linux build passed, without waiting for Android (or any future
+  # platform). The `publish` job makes the release public later.
   release-linux:
     name: release-linux
     needs: [analyze, build-linux]
@@ -411,9 +415,12 @@ jobs:
           set -euo pipefail
           TAG="v${VERSION}"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Create the release as a draft: the `publish` job makes it public
+            # once every selected platform's asset is attached.
             if ! gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
+              --draft \
               --title "Yuri-Reader $TAG" \
               --notes "Built from $(git rev-parse --short HEAD)"; then
               # The other publish job can create the release concurrently;
@@ -442,9 +449,9 @@ jobs:
             fi
           done
 
-  # Attaches the APK to the same release once the analysis gate and the Android
-  # build passed; it creates the tag and release itself when Android finishes
-  # first.
+  # Attaches the APK to the same draft release once the analysis gate and the
+  # Android build passed; it creates the tag and draft release itself when
+  # Android finishes first.
   release-android:
     name: release-android
     needs: [analyze, build-android]
@@ -501,9 +508,12 @@ jobs:
           set -euo pipefail
           TAG="v${VERSION}"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Create the release as a draft: the `publish` job makes it public
+            # once every selected platform's asset is attached.
             if ! gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
+              --draft \
               --title "Yuri-Reader $TAG" \
               --notes "Built from $(git rev-parse --short HEAD)"; then
               # The other publish job can create the release concurrently;
@@ -531,6 +541,54 @@ jobs:
               gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY"
             fi
           done
+
+  # Makes the draft release public once every selected platform has attached
+  # its asset. A skipped platform does not block publishing; a failed or
+  # cancelled one does, leaving the release as a draft. A repack of an already
+  # published release finds it published and leaves it that way.
+  publish:
+    name: publish
+    needs: [release-linux, release-android]
+    if: ${{ !cancelled() && !failure() && (inputs.linux || inputs.android) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINUX: ${{ inputs.linux }}
+          ANDROID: ${{ inputs.android }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.version }}"
+          [ -n "$VERSION" ] || VERSION="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
+          test -n "$VERSION"
+          TAG="v${VERSION}"
+          release="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,assets)"
+          existing="$(jq -r '.assets[].name' <<<"$release")"
+          assets=()
+          if [ "$LINUX" = "true" ]; then assets+=(yuri-reader-linux.tar.gz); fi
+          if [ "$ANDROID" = "true" ]; then assets+=("yuri-reader-${VERSION}.apk"); fi
+          missing=""
+          for asset in "${assets[@]}"; do
+            grep -qxF "$asset" <<<"$existing" || missing="$missing $asset"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::release $TAG is missing assets:$missing; leaving it as a draft"
+            exit 1
+          fi
+          if [ "$(jq -r '.isDraft' <<<"$release")" = "true" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --draft=false --latest
+            echo "published $TAG"
+          else
+            echo "$TAG is already published; leaving it published"
+          fi
 
   flatpak:
     name: flatpak
@@ -625,22 +683,32 @@ jobs:
 
       - name: Resolve the release asset
         id: asset
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           version="${{ inputs.version }}"
           [ -n "$version" ] || version="$(sed -n 's/^version: *//p' dart/pubspec.yaml | head -1)"
           test -n "$version"
-          release="$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${version}")"
+          # This runs before `publish`, so the release is still a draft; drafts
+          # need authentication to read.
+          release="$(curl -fsSL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${version}")"
           asset='yuri-reader-linux.tar.gz'
           url="$(jq -r --arg asset "$asset" \
             '.assets[] | select(.name == $asset) | .browser_download_url' \
             <<<"$release")"
           test -n "$url" && test "$url" != null
           archive="$RUNNER_TEMP/$asset"
-          curl -fsSL --retry 3 --retry-all-errors -o "$archive" "$url"
+          curl -fsSL --retry 3 --retry-all-errors \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -o "$archive" "$url"
           sha256="$(sha256sum "$archive" | cut -d' ' -f1)"
           size="$(stat -c%s "$archive")"
-          date="$(jq -r '.published_at' <<<"$release" | cut -c1-10)"
+          # A draft has no published_at; fall back to created_at for the date.
+          date="$(jq -r '.published_at // .created_at' <<<"$release" | cut -c1-10)"
           printf 'version=%s\nsha256=%s\nsize=%s\ndate=%s\n' \
             "$version" "$sha256" "$size" "$date" >> "$GITHUB_OUTPUT"
 

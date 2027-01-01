@@ -20,10 +20,11 @@ name: release-bot
 #
 # The changelog is written after the build, as its own commit: a dated versioned
 # section when the whole build succeeded, or a line under `## Unreleased` when a
-# platform build failed. Note the tag and release may still exist in the failed
-# case, because the analysis gate plus each platform's own build gates that
-# platform's publish: a failed platform only blocks its own asset. The
-# changelog never decides what is built or tagged.
+# platform build failed. Note the tag may still exist in the failed case, and
+# the release stays a draft: the analysis gate plus each platform's own build
+# gates that platform's publish, and a draft becomes public only after every
+# selected platform's asset is attached. The changelog never decides what is
+# built or tagged.
 on:
   schedule:
     - cron: '0 2 * * *'   # daily 02:00 UTC (10:00 +0800)

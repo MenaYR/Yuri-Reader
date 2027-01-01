@@ -6,10 +6,11 @@ run-name: "pack linux=${{ inputs.linux }} android=${{ inputs.android }} flatpak=
 
 # Manual re-pack. Tick only the platforms you want: the analysis gate plus each
 # platform's own build gates that platform's publish, so a Linux re-pack
-# publishes without waiting on the ~30-minute Android build, and Android
-# attaches its APK to the same release when it finishes. A platform build
-# failure only blocks that platform's asset. The Flatpak republishes from the
-# Linux asset, so it needs the Linux box ticked. It bypasses every gate: no gate
+# attaches its asset without waiting on the ~30-minute Android build, and
+# Android attaches its APK when it finishes. The release is created as a draft
+# and becomes public only after every selected platform's asset is attached; a
+# platform failure leaves it as a draft. The Flatpak republishes from the Linux
+# asset, so it needs the Linux box ticked. It bypasses every gate: no gate
 # whatever version you name is tagged, and the version in "version" (or the one
 # the tree carries) is what gets built and attached. "replace" overwrites the
 # existing assets instead of adding only the missing ones, and "ref" re-packs an
