@@ -1,6 +1,5 @@
 name: yuri_reader
-description: Free and open source manga reader and anime streaming
-  cross-plateform app inspired by Tachiyomi and Aniyomi.
+description: Mangayomi with MALSync. 
 publish_to: "none"
 version: 0.9.1
 
