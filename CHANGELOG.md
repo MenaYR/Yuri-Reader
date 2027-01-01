@@ -9,6 +9,7 @@
   app
 - The reader's Send progress button now shows a response and reports the
   result or the error
+- The MAL-Sync bar slides up and down as one fixed bar instead of resizing
 
 #### Changed
 - MAL-Sync's own cached title details now survive app restarts, so reopening

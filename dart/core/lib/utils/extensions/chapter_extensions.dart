@@ -543,10 +543,12 @@ extension ChapterExtension on Chapter {
     }
     if (scoreSet && score > 0) parts.add('Your Score: $score');
 
-    final message = result['message'] is String
-        ? '$title\n${result['message']}'
-        : failed
-        ? '$title\nCould not send progress'
+    // A refused (stale) write shows the entry's current state in the standard
+    // row, the way MAL-Sync does; only a failure carries the error message.
+    final message = failed
+        ? result['message'] is String
+              ? '$title\n${result['message']}'
+              : '$title\nCould not send progress'
         : parts.isEmpty
         ? title
         : '$title\n${parts.join(' | ')}';

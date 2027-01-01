@@ -40,13 +40,12 @@ class SyncProviderResult {
   final int progress;
 
   /// The bar's line for this service, or null where it has nothing to say: a
-  /// skipped service never touched the entry.
+  /// skipped service never touched the entry, and a refused (stale) write shows
+  /// the entry's current state in the bar's standard row instead.
   String? line({required bool anime}) => switch (outcome) {
         SyncProviderOutcome.updated => '$name: updated',
         SyncProviderOutcome.added => '$name: added',
-        SyncProviderOutcome.stale => progress > 0
-            ? '$name: already at ${anime ? 'episode' : 'chapter'} $progress'
-            : '$name: already up to date',
+        SyncProviderOutcome.stale => null,
         SyncProviderOutcome.failed =>
           message.isEmpty ? '$name: failed' : '$name: $message',
         SyncProviderOutcome.skipped => null,

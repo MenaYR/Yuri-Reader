@@ -24,7 +24,7 @@ VoidCallback? _activeFlashDismiss;
 /// the bottom, centered, `max-width: 60%`, `background: #323232` (or `#3e0808`
 /// on error), white 14px text, `padding: 14px 24px`, `border-radius: 2px`, with
 /// the pink `Undo` / `Wrong?` buttons under it when a sync can be undone. It
-/// slides down over 800ms, stays 4s, then collapses to an 8px sliver.
+/// slides up over 800ms as one fixed-size bar, stays 4s, then slides back down.
 ///
 /// [report] adds one short line per service the write reached, and turns the
 /// bar red with the first reason when every one of them failed. `Undo` is left
@@ -140,26 +140,43 @@ class MalSyncFlashBar extends StatefulWidget {
   State<MalSyncFlashBar> createState() => _MalSyncFlashBarState();
 }
 
-class _MalSyncFlashBarState extends State<MalSyncFlashBar> {
-  bool _visible = false;
-  bool _collapsed = false;
+class _MalSyncFlashBarState extends State<MalSyncFlashBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  );
+  late final Animation<Offset> _offset = Tween<Offset>(
+    begin: const Offset(0, 1),
+    end: Offset.zero,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
+  Timer? _slideOutTimer;
+  Timer? _removeTimer;
 
   @override
   void initState() {
     super.initState();
-    // slideDown(800): the bar grows from nothing.
+    // Slide up from below the bottom edge: the bar stays one fixed rectangle.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _visible = true);
+      if (mounted) _controller.forward();
     });
     if (widget.sticky) return;
-    // delay(4000), then collapse to the 8px sliver.
-    Timer(const Duration(milliseconds: 4800), () {
-      if (mounted) setState(() => _collapsed = true);
+    // Stay 4s after the entry slide, then slide back down as the same bar.
+    _slideOutTimer = Timer(const Duration(milliseconds: 4800), () {
+      if (mounted) _controller.reverse();
     });
-    // and take it down once the collapse has played out.
-    Timer(const Duration(milliseconds: 5600), () {
+    // and take it down once the exit slide has played out.
+    _removeTimer = Timer(const Duration(milliseconds: 5600), () {
       if (mounted) widget.onDone();
     });
+  }
+
+  @override
+  void dispose() {
+    _slideOutTimer?.cancel();
+    _removeTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -226,15 +243,7 @@ class _MalSyncFlashBarState extends State<MalSyncFlashBar> {
       bottom: 0,
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: AnimatedSize(
-          duration: const Duration(milliseconds: 800),
-          curve: Curves.easeOut,
-          child: _collapsed
-              ? const SizedBox(width: 0, height: 8)
-              : _visible
-              ? bar
-              : const SizedBox(width: 0, height: 0),
-        ),
+        child: SlideTransition(position: _offset, child: bar),
       ),
     );
   }
