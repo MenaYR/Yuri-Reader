@@ -1536,6 +1536,12 @@ class _MangaChapterPageGalleryState
     }
     ref.read(_currentReaderMode.notifier).state = readerMode;
     _setReaderMode(readerMode, ref, forceIndex: _currentIndex);
+    // A chapter opened at or past the completion share bumps the tracker even
+    // without a page turn, as MAL-Sync checks the current position.
+    _readerController.checkSyncThresholdOnOpen(
+      _savedPageIndex,
+      _chapterUrlModel.pageUrls,
+    );
 
     if (!readerMode.isVerticalContinuous) {
       _autoScroll.value = false;

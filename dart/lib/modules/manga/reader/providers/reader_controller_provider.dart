@@ -139,6 +139,29 @@ class ReaderController extends _$ReaderController
   // The tracker bump fires once per chapter, when the completion threshold is
   // first crossed - not on every page after it.
   bool _syncThresholdFired = false;
+
+  /// MAL-Sync's ratio check (`MangaStrategy.ts`): the 1-based page number over
+  /// the page total must reach the configured completion share. With integer
+  /// arithmetic: 10 pages at 90% fires on page 9.
+  bool _atSyncThreshold(int index, int pageLength) {
+    final pct = malsyncCompletionPercentage.value;
+    return (index + 1) * 100 >= pageLength * pct;
+  }
+
+  /// Checks the position a chapter opens at: MAL-Sync checks the current
+  /// position regardless of a page turn, so reopening a chapter past the
+  /// threshold still bumps the tracker once.
+  void checkSyncThresholdOnOpen(
+    int index, [
+    List pageUrlsFallback = const [],
+  ]) {
+    if (incognitoMode || _syncThresholdFired) return;
+    final pageLength = getCachedPageLength(pageUrlsFallback);
+    if (pageLength == 0 || !_atSyncThreshold(index, pageLength)) return;
+    _syncThresholdFired = true;
+    unawaited(chapter.autoTrackAtShare(ref));
+  }
+
   void setPageIndex(
     int newIndex,
     bool save, [
@@ -154,8 +177,8 @@ class ReaderController extends _$ReaderController
         : (newIndex + 2) >= pageLength;
     // MAL-Sync bumps the tracker at the configured completion percentage
     // (mangaCompletionPercentage, default 90), not at the very end.
-    final atSyncThreshold = !_syncThresholdFired &&
-        newIndex >= (pageLength * malsyncCompletionPercentage.value / 100).floor();
+    final atSyncThreshold =
+        !_syncThresholdFired && _atSyncThreshold(newIndex, pageLength);
     if (isRead || atSyncThreshold || save) {
       void executeSave() {
         if (incognitoMode) return;
