@@ -18,6 +18,12 @@ import 'package:mangayomi_core/utils/chapter_recognition.dart';
 import 'package:mangayomi_core/utils/extensions/string_extensions.dart';
 import 'package:path/path.dart' as p;
 
+/// The entry lookup made when a reader opens, per chapter id. Kept only for
+/// this run and replaced on every reader open, so the threshold send reuses it
+/// instead of searching the title again (MAL-Sync refreshes the entry once on
+/// page open).
+final Map<int, Future<Map<String, dynamic>?>> _sessionEntryLookups = {};
+
 extension ChapterExtension on Chapter {
   void cancelDownloads(int? downloadId) {
     // Cancel via the Isolate pool (new system)
@@ -75,6 +81,66 @@ extension ChapterExtension on Chapter {
     cancelDownloads(download.id);
   }
 
+  /// Starts the single entry lookup this reader open uses, deciding from the
+  /// tracking settings whether a lookup is needed. Called when the reader
+  /// opens and replaced on every open; the threshold send reuses its result.
+  Future<Map<String, dynamic>?> beginTrackingOpen() {
+    final chapterId = id;
+    final future = _readEntryForOpen();
+    if (chapterId != null) _sessionEntryLookups[chapterId] = future;
+    return future;
+  }
+
+  Future<Map<String, dynamic>?> _readEntryForOpen() async {
+    final manga = this.manga.value;
+    if (manga == null) return null;
+    final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
+    final hooks = ChapterTrackingHooks.instance;
+
+    final settingsList = hooks.settingsList;
+    if (settingsList == null) {
+      debugPrint('[TrackStart] tracking settings unavailable: no hooks');
+      return null;
+    }
+    Map<String, dynamic> settings;
+    try {
+      settings = await settingsList();
+    } catch (error) {
+      debugPrint('[TrackStart] tracking settings unavailable: $error');
+      return null;
+    }
+    if (settings['readerTracking'] == false) return null;
+    if (settings['autoTrackingMode$type'] == 'manual') return null;
+
+    final entryFind = hooks.entryFind;
+    if (entryFind == null) {
+      debugPrint('[TrackStart] could not read the entry: no hooks');
+      return null;
+    }
+    final matchUrl = matchUrlFor(manga);
+    try {
+      return await entryFind(
+        title: manga.name!,
+        type: type,
+        url: matchUrl,
+      );
+    } catch (error) {
+      debugPrint('[TrackStart] could not read the entry: $error');
+      return null;
+    }
+  }
+
+  /// The open's entry lookup, started by [beginTrackingOpen] when the reader
+  /// opened; falls back to a fresh lookup if none was started.
+  Future<Map<String, dynamic>?> _trackingEntryLookup() {
+    final chapterId = id;
+    if (chapterId != null) {
+      final cached = _sessionEntryLookups[chapterId];
+      if (cached != null) return cached;
+    }
+    return beginTrackingOpen();
+  }
+
   /// MAL-Sync's "Start reading?" question, asked when the reader opens rather
   /// than when a chapter ends: an entry that is not reading yet - plan to read,
   /// on hold, dropped, or not on the list at all - gets one chance to enter the
@@ -88,45 +154,15 @@ extension ChapterExtension on Chapter {
     if (manga == null) return;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     final hooks = ChapterTrackingHooks.instance;
-
-    final settingsList = hooks.settingsList;
-    if (settingsList == null) {
-      debugPrint('[TrackStart] tracking settings unavailable: no hooks');
-      return;
-    }
-    Map<String, dynamic> settings;
-    try {
-      settings = await settingsList();
-    } catch (error) {
-      debugPrint('[TrackStart] tracking settings unavailable: $error');
-      return;
-    }
-    if (settings['readerTracking'] == false) return;
-    if (settings['autoTrackingMode$type'] == 'manual') return;
-
-    final entryFind = hooks.entryFind;
-    if (entryFind == null) {
-      debugPrint('[TrackStart] could not read the entry: no hooks');
-      return;
-    }
     final matchUrl = matchUrlFor(manga);
-    int? status;
-    String? entryUrl;
-    try {
-      final result = await entryFind(
-        title: manga.name!,
-        type: type,
-        url: matchUrl,
-      );
-      final entry = result['entry'];
-      if (entry is! Map) return;
-      status = (entry['status'] as num?)?.toInt();
-      final url = entry['url'];
-      if (url is String && url.isNotEmpty) entryUrl = url;
-    } catch (error) {
-      debugPrint('[TrackStart] could not read the entry: $error');
-      return;
-    }
+
+    final result = await _trackingEntryLookup();
+    if (result == null) return;
+    final entry = result['entry'];
+    if (entry is! Map) return;
+    final status = (entry['status'] as num?)?.toInt();
+    final url = entry['url'];
+    final entryUrl = url is String && url.isNotEmpty ? url : null;
 
     // malsync's own check: it asks unless the entry is already reading (1) or
     // rereading (23), so a title at plan to read (6), on hold, dropped or not
@@ -295,6 +331,7 @@ extension ChapterExtension on Chapter {
         manga,
         chapterNumber,
         matchUrl,
+        chapterId: id,
         manual: manual,
       ).catchError((
         Object error,
@@ -328,32 +365,41 @@ extension ChapterExtension on Chapter {
     Manga manga,
     int chapterNumber,
     String? matchUrl, {
+    int? chapterId,
     bool manual = false,
   }) async {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
     int? total;
     List<Map<String, dynamic>> scoreOptions = [];
-    final entryFind = ChapterTrackingHooks.instance.entryFind;
-    if (entryFind != null) {
-      try {
-        final result = await entryFind(title: title, type: type, url: matchUrl);
-        final entry = result['entry'];
-        if (entry is Map) {
-          total = (entry['totalEpisodes'] as num?)?.toInt();
+    final lookup = await _lookupEntryForSync(
+      chapterId: chapterId,
+      title: title,
+      type: type,
+      matchUrl: matchUrl,
+      manual: manual,
+    );
+    final entry = lookup?['entry'];
+    if (entry is Map) {
+      total = (entry['totalEpisodes'] as num?)?.toInt();
+      if (_checkSyncRefuses(entry, chapterNumber)) {
+        if (!manual) {
+          // MAL-Sync's checkSync refuses locally when the account already
+          // holds this chapter or a later one: no write, no bar.
+          debugPrint(
+            '[MALSyncTrace] checkSync refused locally: already at or past '
+            'chapter $chapterNumber',
+          );
+          return;
         }
-        final options = result['scoreOptions'];
-        if (options is List) {
-          scoreOptions = options
-              .whereType<Map>()
-              .cast<Map<String, dynamic>>()
-              .toList();
-        }
-      } catch (error) {
-        debugPrint(
-          '[TrackUpdate] could not read the entry before syncing: $error',
-        );
       }
+    }
+    final options = lookup?['scoreOptions'];
+    if (options is List) {
+      scoreOptions = options
+          .whereType<Map>()
+          .cast<Map<String, dynamic>>()
+          .toList();
     }
 
     // "Set as completed?" - this is the last chapter/episode. The bar carries
@@ -380,6 +426,53 @@ extension ChapterExtension on Chapter {
       score: scoreToSet,
       manual: manual,
     );
+  }
+
+  /// Whether MAL-Sync's `checkSync` would stop this bump locally: the entry
+  /// already holds this chapter or a later one. A Completed entry is refused
+  /// for anything but episode/chapter 1, which may still ask to start
+  /// rereading/rewatching.
+  static bool _checkSyncRefuses(Map entry, int chapterNumber) {
+    final status = (entry['status'] as num?)?.toInt() ?? 0;
+    if (status == _statusCompleted) {
+      return chapterNumber != 1;
+    }
+    final current = (entry['episode'] as num?)?.toInt() ?? 0;
+    return current >= chapterNumber;
+  }
+
+  /// The entry lookup for a sync: the one made when the reader opened, when
+  /// there is one, so the threshold send does not search the title again.
+  static Future<Map<String, dynamic>?> _lookupEntryForSync({
+    required int? chapterId,
+    required String title,
+    required String type,
+    required String? matchUrl,
+    required bool manual,
+  }) async {
+    if (chapterId != null) {
+      final cached = _sessionEntryLookups[chapterId];
+      if (cached != null) {
+        final result = await cached;
+        // A manual action still asks when the open lookup was skipped (for
+        // example with automatic tracking off); a real answer is reused.
+        if (!manual || result != null) return result;
+      }
+    }
+    final entryFind = ChapterTrackingHooks.instance.entryFind;
+    if (entryFind == null) return null;
+    final future = () async {
+      try {
+        return await entryFind(title: title, type: type, url: matchUrl);
+      } catch (error) {
+        debugPrint(
+          '[TrackUpdate] could not read the entry before syncing: $error',
+        );
+        return null;
+      }
+    }();
+    if (chapterId != null) _sessionEntryLookups[chapterId] = future;
+    return future;
   }
 
   /// A Yes/No question at the top of the screen, the way MAL-Sync asks. An

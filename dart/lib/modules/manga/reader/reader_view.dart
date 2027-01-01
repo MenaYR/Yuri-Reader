@@ -392,6 +392,9 @@ class _MangaChapterPageGalleryState
       continuousScrollController: _continuousScrollController,
       extendedController: _extendedController,
     );
+    // The open's one entry lookup, shared by "Start reading?" and the later
+    // threshold send, refreshed on every reader open.
+    unawaited(chapter.beginTrackingOpen());
     _initCurrentIndex();
     _discordReaderSession = discordRpc?.beginReaderSession();
     discordRpc?.showChapterDetails(ref, chapter);

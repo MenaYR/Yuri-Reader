@@ -14,6 +14,7 @@
   exactly
 - Reading an older chapter no longer shows a progress bar when nothing was
   updated
+- Reading an already tracked chapter no longer makes an extra MAL-Sync request
 
 #### Changed
 - MAL-Sync's own cached title details now survive app restarts, so reopening
