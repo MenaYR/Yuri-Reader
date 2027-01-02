@@ -68,7 +68,6 @@ typedef ChapterSyncFlash =
       Map<String, dynamic>? result,
       Future<void> Function()? onUndo,
       void Function()? onWrong,
-      bool? sticky,
     });
 
 class ChapterTrackingHooks {

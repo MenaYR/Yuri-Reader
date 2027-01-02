@@ -10,6 +10,10 @@
 - A failed MAL-Sync list query keeps the previous statuses instead of marking
   titles Untracked
 
+#### Changed
+- The reader's Send progress button was removed; progress can still be entered
+  from the MAL-Sync widget on the manga page
+
 ## Version 0.9.3
 
 ### [2027-01-02]

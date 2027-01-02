@@ -35,7 +35,6 @@ void showMalSyncFlash(
   SyncReport? report,
   VoidCallback? onUndo,
   VoidCallback? onWrong,
-  bool sticky = false,
 }) {
   final overlay = navigatorKey.currentState?.overlay;
   if (overlay == null) return;
@@ -70,7 +69,6 @@ void showMalSyncFlash(
       message: shownMessage,
       error: error || allFailed,
       details: details,
-      sticky: sticky,
       onUndo: onUndo == null || !canUndo
           ? null
           : () {
@@ -118,17 +116,12 @@ class MalSyncFlashBar extends StatefulWidget {
     required this.onDone,
     this.error = false,
     this.details = const [],
-    this.sticky = false,
     this.onUndo,
     this.onWrong,
   });
 
   final String message;
   final bool error;
-
-  /// Stays up until another bar replaces it; used for the pending state while
-  /// the tracker is answering.
-  final bool sticky;
 
   /// One short line per service the sync reached, under the message.
   final List<String> details;
@@ -160,7 +153,6 @@ class _MalSyncFlashBarState extends State<MalSyncFlashBar>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _controller.forward();
     });
-    if (widget.sticky) return;
     // Stay 4s after the entry slide, then slide back down as the same bar.
     _slideOutTimer = Timer(const Duration(milliseconds: 4800), () {
       if (mounted) _controller.reverse();

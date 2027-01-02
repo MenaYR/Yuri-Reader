@@ -265,12 +265,11 @@ extension ChapterExtension on Chapter {
     updateTrackChapterRead(ref);
   }
 
-  /// [manual] is the user's own send: it skips the "update progress after
-  /// reading" switch, which only turns the automatic bump off.
-  void updateTrackChapterRead(dynamic ref, {bool manual = false}) {
+  void updateTrackChapterRead(dynamic ref) {
     if (!(ref is WidgetRef || ref is Ref)) return;
-    final updateProgressAfterReading =
-        manual || ref.read(updateProgressAfterReadingStateProvider);
+    final updateProgressAfterReading = ref.read(
+      updateProgressAfterReadingStateProvider,
+    );
     final manga = this.manga.value;
     if (kDebugMode) {
       debugPrint(
@@ -283,12 +282,6 @@ extension ChapterExtension on Chapter {
     if (manga == null) {
       if (kDebugMode) {
         debugPrint('[TrackUpdate] manga is null, aborting');
-      }
-      if (manual) {
-        ChapterTrackingHooks.instance.showFlash?.call(
-          'Could not send progress\nThis chapter has no title',
-          error: true,
-        );
       }
       return;
     }
@@ -320,21 +313,12 @@ extension ChapterExtension on Chapter {
         'chapterNumber=$chapterNumber',
       );
     }
-    if (manual) {
-      // A tracker answer takes a search and a write; acknowledge the tap at
-      // once with a sticky bar the result replaces when it arrives.
-      ChapterTrackingHooks.instance.showFlash?.call(
-        '${manga.name}\nSending progress...',
-        sticky: true,
-      );
-    }
     unawaited(
       _syncWithConfirmations(
         manga,
         chapterNumber,
         matchUrl,
         chapterId: id,
-        manual: manual,
       ).catchError((
         Object error,
         StackTrace stack,
@@ -368,7 +352,6 @@ extension ChapterExtension on Chapter {
     int chapterNumber,
     String? matchUrl, {
     int? chapterId,
-    bool manual = false,
   }) async {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
@@ -380,21 +363,18 @@ extension ChapterExtension on Chapter {
       title: title,
       type: type,
       matchUrl: matchUrl,
-      manual: manual,
     );
     final entry = lookup?['entry'];
     if (entry is Map) {
       total = (entry['totalEpisodes'] as num?)?.toInt();
       if (_checkSyncRefuses(entry, chapterNumber)) {
-        if (!manual) {
-          // MAL-Sync's checkSync refuses locally when the account already
-          // holds this chapter or a later one: no write, no bar.
-          debugPrint(
-            '[MALSyncTrace] checkSync refused locally: already at or past '
-            'chapter $chapterNumber',
-          );
-          return;
-        }
+        // MAL-Sync's checkSync refuses locally when the account already holds
+        // this chapter or a later one: no write, no bar.
+        debugPrint(
+          '[MALSyncTrace] checkSync refused locally: already at or past '
+          'chapter $chapterNumber',
+        );
+        return;
       }
     }
     final options = lookup?['scoreOptions'];
@@ -427,7 +407,6 @@ extension ChapterExtension on Chapter {
       url: matchUrl,
       status: statusToSet,
       score: scoreToSet,
-      manual: manual,
     );
   }
 
@@ -452,19 +431,14 @@ extension ChapterExtension on Chapter {
     required String title,
     required String type,
     required String? matchUrl,
-    required bool manual,
   }) async {
     final matched = ChapterTrackingHooks.instance.entryMatched;
     if (chapterId != null) {
       final cached = _sessionEntryLookups[chapterId];
       if (cached != null) {
         final result = await cached;
-        // A manual action still asks when the open lookup was skipped (for
-        // example with automatic tracking off); a real answer is reused.
-        if (!manual || result != null) {
-          if (result != null) matched?.call(manga: manga, result: result);
-          return result;
-        }
+        if (result != null) matched?.call(manga: manga, result: result);
+        return result;
       }
     }
     final entryFind = ChapterTrackingHooks.instance.entryFind;
@@ -507,7 +481,6 @@ extension ChapterExtension on Chapter {
     String? url,
     int? status,
     int? score,
-    bool manual = false,
   }) async {
     final title = manga.name!;
     final type = manga.itemType == ItemType.anime ? 'anime' : 'manga';
@@ -549,7 +522,6 @@ extension ChapterExtension on Chapter {
         manga: manga,
         statusSet: status != null,
         scoreSet: score != null,
-        manual: manual,
       );
     } catch (error, stack) {
       debugPrint(
@@ -617,15 +589,14 @@ extension ChapterExtension on Chapter {
     required Manga manga,
     required bool statusSet,
     required bool scoreSet,
-    bool manual = false,
   }) {
     final hooks = ChapterTrackingHooks.instance;
     if (hooks.showFlash == null) return;
     final title = manga.name!;
     final statusKind = result['status'];
     // MAL-Sync shows no bar when a write changes nothing (the entry already
-    // holds this chapter or a later one); only a manual send reports back.
-    if (statusKind == 'stale' && !manual) return;
+    // holds this chapter or a later one).
+    if (statusKind == 'stale') return;
     // A search that found no entry says so; the reply carries no progress or
     // status for the bar to show.
     if (statusKind == 'not_found') {

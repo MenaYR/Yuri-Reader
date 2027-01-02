@@ -1016,26 +1016,6 @@ class _MangaChapterPageGalleryState
                     formatCurrentIndex: _currentIndexLabel,
                   ),
                 ),
-                // Sending the tracker by hand: the same write path as the
-                // automatic bump, for a chapter the user is not reading to
-                // the completion share.
-                if (_isView)
-                  Positioned(
-                    right: 8,
-                    bottom: 140,
-                    child: IconButton(
-                      tooltip: 'Send progress',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black45,
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => widget.chapter.updateTrackChapterRead(
-                        ref,
-                        manual: true,
-                      ),
-                      icon: const Icon(Icons.cloud_upload_outlined),
-                    ),
-                  ),
                 ReaderAutoScrollButton(
                   isContinuousMode: readerMode.isContinuous,
                   isUiVisible: _isView,
