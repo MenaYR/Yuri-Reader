@@ -12,6 +12,8 @@
   app or its pages open, synced between devices
 
 #### Fixed
+- The MAL-Sync page shows its last loaded list when auto refresh is off or a
+  refresh fails
 - The MAL-Sync match found on a manga page is remembered, so library status
   matching works for titles whose tracker name differs
 - A failed MAL-Sync list query keeps the previous statuses instead of marking

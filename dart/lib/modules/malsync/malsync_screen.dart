@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mangayomi_core/models/manga.dart';
 import 'package:yuri_reader/modules/library/status_filter/mal_sync_refresh_prefs.dart';
+import 'package:yuri_reader/modules/malsync/mal_sync_list_cache.dart';
 import 'package:yuri_reader/modules/malsync/malsync_entry_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_refresh_tooltip.dart';
@@ -91,6 +92,11 @@ class _MalSyncScreenState extends State<MalSyncScreen>
   Future<void> _load({bool manual = false}) async {
     unawaited(_loadService());
     unawaited(_checkSignIn());
+    final isManga = _isManga;
+    final type = isManga ? 'manga' : 'anime';
+    final mediaType = isManga ? ItemType.manga : ItemType.anime;
+    final status = _state;
+    final cached = MalSyncListCacheStore.instance.cached(type, status);
     if (!manual && !malSyncRefreshOnStartEnabled()) {
       _loadGeneration++;
       _refreshController
@@ -98,21 +104,19 @@ class _MalSyncScreenState extends State<MalSyncScreen>
         ..reset();
       if (!mounted) return;
       setState(() {
-        _autoRefreshOff = true;
+        _entries = cached ?? const [];
+        _autoRefreshOff = cached == null;
         _loading = false;
         _error = null;
-        _entries = const [];
       });
       return;
     }
     final generation = ++_loadGeneration;
-    final isManga = _isManga;
-    final type = isManga ? 'manga' : 'anime';
-    final mediaType = isManga ? ItemType.manga : ItemType.anime;
     setState(() {
       _autoRefreshOff = false;
       _loading = true;
       _error = null;
+      _entries = cached ?? const [];
     });
     if (!_refreshController.isAnimating) _refreshController.repeat();
     try {
@@ -120,9 +124,10 @@ class _MalSyncScreenState extends State<MalSyncScreen>
       // the engine's, not a rule of ours.
       final entries = await YuriSyncService().entryList(
         type: type,
-        status: _state,
+        status: status,
       );
       unawaited(MalSyncRefreshPrefsStore.instance.recordAll([mediaType]));
+      unawaited(MalSyncListCacheStore.instance.save(type, status, entries));
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _entries = entries;
@@ -130,10 +135,18 @@ class _MalSyncScreenState extends State<MalSyncScreen>
       });
     } catch (e) {
       if (!mounted || generation != _loadGeneration) return;
+      final hasCache = cached != null;
       setState(() {
-        _error = e.toString();
         _loading = false;
+        _error = hasCache ? null : e.toString();
+        if (hasCache) _entries = cached;
       });
+      if (hasCache && manual) {
+        final detail = e.toString().replaceFirst(RegExp(r'^Exception: '), '');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not refresh: $detail')),
+        );
+      }
     } finally {
       if (mounted && generation == _loadGeneration) {
         _refreshController

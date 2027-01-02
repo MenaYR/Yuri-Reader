@@ -19,6 +19,7 @@ import 'package:mangayomi_core/models/manga.dart';
 import 'package:mangayomi_core/models/settings.dart';
 import 'package:mangayomi_core/models/source.dart';
 import 'package:mangayomi_core/repositories/custom_button_repository.dart';
+import 'package:yuri_reader/modules/malsync/mal_sync_list_cache.dart';
 import 'package:yuri_reader/modules/malsync/malsync_chapter_hooks.dart';
 import 'package:yuri_reader/modules/malsync/malsync_flash.dart';
 import 'package:yuri_reader/modules/more/data_and_storage/providers/storage_usage.dart';
@@ -147,6 +148,7 @@ void main(List<String> args) async {
       // library build, so the chosen chip is in place without a flash.
       await LibraryStatusPrefsStore.instance.load();
       await MalSyncRefreshPrefsStore.instance.load();
+      await MalSyncListCacheStore.instance.load();
       // Don't force the Android "all files access" (MANAGE_EXTERNAL_STORAGE)
       // prompt at launch. The database lives in scoped app storage, so the app
       // can start, browse and read online without it. The permission is still
