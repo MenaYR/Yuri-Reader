@@ -313,13 +313,20 @@ class _MalSyncRefreshButton extends ConsumerStatefulWidget {
       _MalSyncRefreshButtonState();
 }
 
-class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton> {
+class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton>
+    with SingleTickerProviderStateMixin {
   MalSyncSignInState? _signIn;
   bool _checkingSignIn = false;
+  bool _refreshing = false;
+  late final AnimationController _spinController;
 
   @override
   void initState() {
     super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     malsyncSyncTick.addListener(_onSyncTick);
     unawaited(_checkSignIn());
   }
@@ -327,6 +334,7 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton> {
   @override
   void dispose() {
     malsyncSyncTick.removeListener(_onSyncTick);
+    _spinController.dispose();
     super.dispose();
   }
 
@@ -347,13 +355,23 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton> {
   }
 
   Future<void> _onPressed() async {
+    if (_refreshing) return;
     final state = await checkMalSyncSignIn();
     if (!mounted) return;
     if (state != _signIn) setState(() => _signIn = state);
     if (state != MalSyncSignInState.signedIn) return;
-    unawaited(
-      ref.read(malSyncStatusProvider.notifier).refresh(widget.itemType),
-    );
+    setState(() => _refreshing = true);
+    _spinController.repeat();
+    try {
+      await ref.read(malSyncStatusProvider.notifier).refresh(widget.itemType);
+    } finally {
+      if (mounted) {
+        _spinController
+          ..stop()
+          ..reset();
+        setState(() => _refreshing = false);
+      }
+    }
   }
 
   String _tooltip(Map<ItemType, DateTime> lastRefreshed) {
@@ -386,10 +404,15 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton> {
           triggerMode: TooltipTriggerMode.longPress,
           child: IconButton(
             splashRadius: 20,
-            onPressed: () {
-              unawaited(_onPressed());
-            },
-            icon: Icon(Icons.refresh, color: warn ? Colors.amber : null),
+            onPressed: _refreshing
+                ? null
+                : () {
+                    unawaited(_onPressed());
+                  },
+            icon: RotationTransition(
+              turns: _spinController,
+              child: Icon(Icons.refresh, color: warn ? Colors.amber : null),
+            ),
           ),
         );
       },
