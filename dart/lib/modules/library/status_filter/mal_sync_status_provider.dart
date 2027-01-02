@@ -129,10 +129,19 @@ class MalSyncStatusNotifier
       _update(itemType, (snapshot) => snapshot.copyWith(refreshing: true));
     }
     try {
-      final entriesRaw = await YuriSyncService().entryList(
+      final result = await YuriSyncService().entryListResult(
         type: listType,
         status: 7,
       );
+      // A provider failure comes back as a local-only fallback list beside an
+      // `error` line. Treating that as the complete list would classify every
+      // non-local title as Untracked, so keep the previous snapshot instead.
+      final providerError = '${result['error'] ?? ''}'.trim();
+      if (providerError.isNotEmpty) {
+        throw Exception('entry.list failed: $providerError');
+      }
+      final entriesRaw = (result['results'] as List)
+          .cast<Map<String, dynamic>>();
       final entries = [for (final raw in entriesRaw) MalSyncEntry.fromMap(raw)];
       final tracks = _loadTracks();
       for (final itemType in itemTypes) {

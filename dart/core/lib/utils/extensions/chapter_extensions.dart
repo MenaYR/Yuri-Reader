@@ -119,11 +119,13 @@ extension ChapterExtension on Chapter {
     }
     final matchUrl = matchUrlFor(manga);
     try {
-      return await entryFind(
+      final result = await entryFind(
         title: manga.name!,
         type: type,
         url: matchUrl,
       );
+      hooks.entryMatched?.call(manga: manga, result: result);
+      return result;
     } catch (error) {
       debugPrint('[TrackStart] could not read the entry: $error');
       return null;
@@ -373,6 +375,7 @@ extension ChapterExtension on Chapter {
     int? total;
     List<Map<String, dynamic>> scoreOptions = [];
     final lookup = await _lookupEntryForSync(
+      manga: manga,
       chapterId: chapterId,
       title: title,
       type: type,
@@ -444,26 +447,37 @@ extension ChapterExtension on Chapter {
   /// The entry lookup for a sync: the one made when the reader opened, when
   /// there is one, so the threshold send does not search the title again.
   static Future<Map<String, dynamic>?> _lookupEntryForSync({
+    required Manga manga,
     required int? chapterId,
     required String title,
     required String type,
     required String? matchUrl,
     required bool manual,
   }) async {
+    final matched = ChapterTrackingHooks.instance.entryMatched;
     if (chapterId != null) {
       final cached = _sessionEntryLookups[chapterId];
       if (cached != null) {
         final result = await cached;
         // A manual action still asks when the open lookup was skipped (for
         // example with automatic tracking off); a real answer is reused.
-        if (!manual || result != null) return result;
+        if (!manual || result != null) {
+          if (result != null) matched?.call(manga: manga, result: result);
+          return result;
+        }
       }
     }
     final entryFind = ChapterTrackingHooks.instance.entryFind;
     if (entryFind == null) return null;
     final future = () async {
       try {
-        return await entryFind(title: title, type: type, url: matchUrl);
+        final result = await entryFind(
+          title: title,
+          type: type,
+          url: matchUrl,
+        );
+        matched?.call(manga: manga, result: result);
+        return result;
       } catch (error) {
         debugPrint(
           '[TrackUpdate] could not read the entry before syncing: $error',

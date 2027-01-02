@@ -24,6 +24,7 @@ class MalSyncPanel extends StatefulWidget {
     required this.title,
     required this.type,
     this.matchUrl,
+    this.onFound,
   });
 
   /// The title to look up, as the app has it.
@@ -35,6 +36,10 @@ class MalSyncPanel extends StatefulWidget {
   /// The entry the user picked by hand in the correction panel, when there is
   /// one. It wins over the automatic title search.
   final String? matchUrl;
+
+  /// Called with the matched entry's URL and title after a successful lookup.
+  /// The page uses it to keep an automatic match on the title's local row.
+  final void Function(String url, String title)? onFound;
 
   @override
   State<MalSyncPanel> createState() => _MalSyncPanelState();
@@ -105,13 +110,23 @@ class _MalSyncPanelState extends State<MalSyncPanel> {
       );
       if (!mounted) return;
       final entry = result['entry'];
-      setState(() {
-        _loading = false;
-        _found = result['found'] == true;
-        if (!_found || entry is! Map) return;
-        _applyEntry(entry.cast<String, dynamic>());
-        _rating = '${result['rating'] ?? ''}';
-      });
+      if (result['found'] == true && entry is Map) {
+        setState(() {
+          _loading = false;
+          _found = true;
+          _applyEntry(entry.cast<String, dynamic>());
+          _rating = '${result['rating'] ?? ''}';
+        });
+        if (_url.isNotEmpty) {
+          final title = '${entry['title'] ?? ''}'.trim();
+          widget.onFound?.call(_url, title.isEmpty ? widget.title : title);
+        }
+      } else {
+        setState(() {
+          _loading = false;
+          _found = false;
+        });
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

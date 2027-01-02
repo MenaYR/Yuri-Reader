@@ -30,6 +30,7 @@ void registerMalSyncChapterHooks() {
   hooks.settingsList = service.settingsList;
   hooks.entryFind = ({required title, required type, url}) =>
       service.entryFind(title: title, type: type, url: url);
+  hooks.entryMatched = persistMalSyncMatchFromEntry;
   hooks.entryUpdate = ({required url, required type, progress, status, score}) =>
       service.entryUpdate(
         url: url,

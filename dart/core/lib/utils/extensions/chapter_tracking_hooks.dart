@@ -22,6 +22,13 @@ typedef ChapterEntryFind =
       String? url,
     });
 
+/// Keeps the entry an `entry.find` reply matched on the title's local row.
+typedef ChapterEntryMatched =
+    void Function({
+      required Manga manga,
+      required Map<String, dynamic> result,
+    });
+
 typedef ChapterEntryUpdate =
     Future<Map<String, dynamic>> Function({
       required String url,
@@ -75,6 +82,10 @@ class ChapterTrackingHooks {
   /// MAL-Sync bridge calls; the app forwards them to its sync service.
   ChapterSettingsList? settingsList;
   ChapterEntryFind? entryFind;
+
+  /// Called after [entryFind] finds an entry for a title, so the app can keep
+  /// that automatic match on the title's local row when none is saved yet.
+  ChapterEntryMatched? entryMatched;
   ChapterEntryUpdate? entryUpdate;
   ChapterEntryDelete? entryDelete;
   ChapterTrackAuto? trackAuto;

@@ -416,6 +416,11 @@ class _MangaInfoHeaderState extends ConsumerState<MangaInfoHeader> {
               title: widget.manga.name ?? '',
               type: 'manga',
               matchUrl: matchUrl,
+              onFound: (url, title) => persistMalSyncMatchIfUnmatched(
+                manga: widget.manga,
+                url: url,
+                title: title,
+              ),
             );
           },
         );

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### [2027-01-02]
+
+#### Fixed
+- The MAL-Sync match found on a manga page is remembered, so library status
+  matching works for titles whose tracker name differs
+- A failed MAL-Sync list query keeps the previous statuses instead of marking
+  titles Untracked
+
 ## Version 0.9.3
 
 ### [2027-01-02]

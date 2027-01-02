@@ -307,6 +307,24 @@ class YuriSyncService {
     int status = 7,
     String? provider,
   }) async {
+    final result = await entryListResult(
+      type: type,
+      status: status,
+      provider: provider,
+    );
+    return (result['results'] as List).cast<Map<String, dynamic>>();
+  }
+
+  /// The whole `entry.list` reply, including the provider `error` the sidecar
+  /// carries beside a local-only fallback list when the provider query fails.
+  /// Callers that must not mistake that fallback for the complete list read
+  /// the error here; [entryList] keeps returning just the list for screens
+  /// that show the fallback as it is.
+  Future<Map<String, dynamic>> entryListResult({
+    required String type,
+    int status = 7,
+    String? provider,
+  }) async {
     final response = await _call('entry.list', {
       'type': type,
       'status': status,
@@ -315,8 +333,7 @@ class YuriSyncService {
     if (response['error'] != null) {
       throw Exception('entry.list failed: ${response['error']['message']}');
     }
-    final result = response['result'] as Map<String, dynamic>;
-    return (result['results'] as List).cast<Map<String, dynamic>>();
+    return response['result'] as Map<String, dynamic>;
   }
 
   /// What the site itself says about an entry: description, score and

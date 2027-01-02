@@ -78,6 +78,54 @@ void setMalSyncMatch({
   malsyncSyncTick.value++;
 }
 
+/// Saves [url] as the match for [manga] only when the title has no match URL
+/// yet, so a match the user picked by hand is never overridden and an
+/// automatic match that already points at the same entry does not write again.
+bool persistMalSyncMatchIfUnmatched({
+  required Manga manga,
+  required String url,
+  required String title,
+}) {
+  final mangaId = manga.id;
+  final trimmedUrl = url.trim();
+  if (mangaId == null || trimmedUrl.isEmpty) return false;
+  final existingUrl = malSyncTrackForManga(mangaId)?.trackingUrl?.trim() ?? '';
+  if (existingUrl.isNotEmpty) return false;
+  final trimmedTitle = title.trim();
+  try {
+    setMalSyncMatch(
+      manga: manga,
+      url: trimmedUrl,
+      title: trimmedTitle.isEmpty ? (manga.name ?? '') : trimmedTitle,
+    );
+  } catch (error) {
+    debugPrint('[MalSync] could not save automatic match: $error');
+    return false;
+  }
+  return true;
+}
+
+/// Saves the entry an `entry.find` reply matched when [manga] still has no
+/// saved match URL. The panel on a title's page and the reader's lookup share
+/// this, so a title matched by any of them resolves from its saved URL in the
+/// library status filter.
+bool persistMalSyncMatchFromEntry({
+  required Manga manga,
+  required Map<String, dynamic> result,
+}) {
+  if (result['found'] != true) return false;
+  final entry = result['entry'];
+  if (entry is! Map) return false;
+  final url = '${entry['url'] ?? ''}'.trim();
+  if (url.isEmpty) return false;
+  final title = '${entry['title'] ?? ''}'.trim();
+  return persistMalSyncMatchIfUnmatched(
+    manga: manga,
+    url: url,
+    title: title.isEmpty ? (manga.name ?? '') : title,
+  );
+}
+
 /// malsync's own correction panel: the entry this title matched, and a search
 /// to pick a different one when the match is wrong.
 ///
