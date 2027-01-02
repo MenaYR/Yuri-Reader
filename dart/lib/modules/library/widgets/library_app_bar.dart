@@ -319,6 +319,8 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton>
   bool _checkingSignIn = false;
   bool _refreshing = false;
   late final AnimationController _spinController;
+  final LayerLink _tooltipLink = LayerLink();
+  OverlayEntry? _tooltipEntry;
 
   @override
   void initState() {
@@ -334,6 +336,7 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton>
   @override
   void dispose() {
     malsyncSyncTick.removeListener(_onSyncTick);
+    _removeTooltip();
     _spinController.dispose();
     super.dispose();
   }
@@ -374,7 +377,7 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton>
     }
   }
 
-  String _tooltip(Map<ItemType, DateTime> lastRefreshed) {
+  String _tooltipText(Map<ItemType, DateTime> lastRefreshed) {
     switch (_signIn) {
       case MalSyncSignInState.notSignedIn:
         return 'MAL-Sync not signed in';
@@ -389,6 +392,54 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton>
     }
   }
 
+  /// Shows the floating tooltip with the age computed at this moment, so an
+  /// old "just now" never sticks around until the next rebuild.
+  void _showTooltip() {
+    if (!mounted) return;
+    _removeTooltip();
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final theme = Theme.of(context);
+    final message = _tooltipText(
+      MalSyncRefreshPrefsStore.instance.lastRefreshed.value,
+    );
+    final entry = OverlayEntry(
+      builder: (context) => CompositedTransformFollower(
+        link: _tooltipLink,
+        showWhenUnlinked: false,
+        targetAnchor: Alignment.bottomCenter,
+        followerAnchor: Alignment.topCenter,
+        offset: const Offset(0, 6),
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 260),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.inverseSurface,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              message,
+              style: TextStyle(
+                color: theme.colorScheme.onInverseSurface,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    _tooltipEntry = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeTooltip() {
+    final entry = _tooltipEntry;
+    _tooltipEntry = null;
+    if (entry != null && entry.mounted) entry.remove();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Map<ItemType, DateTime>>(
@@ -399,19 +450,27 @@ class _MalSyncRefreshButtonState extends ConsumerState<_MalSyncRefreshButton>
             last == null ||
             DateTime.now().difference(last) > const Duration(days: 3);
         final warn = _signIn == MalSyncSignInState.signedIn && stale;
-        return Tooltip(
-          message: _tooltip(lastRefreshed),
-          triggerMode: TooltipTriggerMode.longPress,
-          child: IconButton(
-            splashRadius: 20,
-            onPressed: _refreshing
-                ? null
-                : () {
-                    unawaited(_onPressed());
-                  },
-            icon: RotationTransition(
-              turns: _spinController,
-              child: Icon(Icons.refresh, color: warn ? Colors.amber : null),
+        return MouseRegion(
+          onEnter: (_) => _showTooltip(),
+          onExit: (_) => _removeTooltip(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onLongPressStart: (_) => _showTooltip(),
+            onLongPressEnd: (_) => _removeTooltip(),
+            child: CompositedTransformTarget(
+              link: _tooltipLink,
+              child: IconButton(
+                splashRadius: 20,
+                onPressed: _refreshing
+                    ? null
+                    : () {
+                        unawaited(_onPressed());
+                      },
+                icon: RotationTransition(
+                  turns: _spinController,
+                  child: Icon(Icons.refresh, color: warn ? Colors.amber : null),
+                ),
+              ),
             ),
           ),
         );
