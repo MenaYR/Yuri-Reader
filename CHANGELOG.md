@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## Version 0.10.0
+
 ### [2027-01-02]
 
 #### Added
