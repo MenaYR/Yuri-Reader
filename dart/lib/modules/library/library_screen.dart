@@ -18,6 +18,7 @@ import 'package:yuri_reader/modules/library/providers/library_state_provider.dar
 import 'package:yuri_reader/modules/library/status_filter/library_status.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status_bar.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status_prefs.dart';
+import 'package:yuri_reader/modules/library/status_filter/mal_sync_refresh_prefs.dart';
 import 'package:yuri_reader/modules/library/status_filter/mal_sync_status_provider.dart';
 import 'package:yuri_reader/modules/library/widgets/library_app_bar.dart';
 import 'package:yuri_reader/modules/library/widgets/library_body.dart';
@@ -104,12 +105,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   void _refreshStatus() {
+    if (!malSyncRefreshOnStartEnabled()) return;
     unawaited(
       ref.read(malSyncStatusProvider.notifier).refresh(widget.itemType),
     );
   }
 
   void _scheduleStatusRefreshIfStale() {
+    if (!malSyncRefreshOnStartEnabled()) return;
     final now = DateTime.now();
     final last = _lastStatusRefreshRequest;
     if (last != null && now.difference(last) < const Duration(seconds: 10)) {
@@ -174,6 +177,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   Widget build(BuildContext context) {
     ref.listen<String?>(routerCurrentLocationStateProvider, (previous, next) {
       if (next == _libraryLocation && previous != next) {
+        if (!malSyncRefreshOnStartEnabled()) return;
         _lastStatusRefreshRequest = DateTime.now();
         _refreshStatus();
       }

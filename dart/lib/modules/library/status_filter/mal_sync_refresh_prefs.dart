@@ -4,10 +4,16 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:mangayomi_core/models/manga.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
+
+/// Whether automatic MAL-Sync tracked-list refreshes are enabled by the synced
+/// app setting (default on).
+bool malSyncRefreshOnStartEnabled() =>
+    settingsRepository.currentOrNull?.refreshMalSyncOnStart ?? true;
 
 /// What the bridge says about the configured MAL-Sync account.
 enum MalSyncSignInState { signedIn, notSignedIn, unavailable }

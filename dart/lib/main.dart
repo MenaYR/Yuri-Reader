@@ -48,7 +48,6 @@ import 'package:mangayomi_core/services/crash_report.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status_prefs.dart';
 import 'package:yuri_reader/modules/library/status_filter/mal_sync_refresh_prefs.dart';
 import 'package:yuri_reader/modules/library/status_filter/mal_sync_status_provider.dart';
-import 'package:mangayomi_core/repositories/settings_repository.dart';
 import 'package:mangayomi_core/utils/log/logger.dart';
 import 'package:mangayomi_core/utils/client_id.dart';
 import 'package:mangayomi_core/utils/platform_utils.dart';
@@ -394,11 +393,10 @@ class _MyAppState extends ConsumerState<MyApp>
   }
 
   Future<void> _refreshMalSyncOnStart() async {
-    if (settingsRepository.currentOrNull?.refreshMalSyncOnStart == false) {
-      return;
-    }
+    if (!malSyncRefreshOnStartEnabled()) return;
     if (await checkMalSyncSignIn() != MalSyncSignInState.signedIn) return;
     if (!mounted) return;
+    if (!malSyncRefreshOnStartEnabled()) return;
     ref.read(malSyncStatusProvider.notifier).refreshAll();
   }
 

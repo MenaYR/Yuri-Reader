@@ -6,7 +6,8 @@
 
 #### Added
 - A refresh button in the library top bar refreshes the MAL-Sync list; its
-  tooltip shows when it last refreshed and it turns yellow after 3 days
+  tooltip shows when it last refreshed and it turns yellow after 3 days; the
+  MAL-Sync page's refresh button shows the same
 - A "Refresh on start" setting refreshes MAL-Sync when the app opens, synced
   between devices
 

@@ -24,20 +24,21 @@ class MalSyncStatusNotifier
   /// The underlying MAL-Sync lists, fetched once each per refresh round.
   static const List<String> _listTypes = ['manga', 'anime'];
 
-  /// Minimum spacing between automatic refreshes caused by library changes,
-  /// so adding or editing titles cannot cause a refresh storm.
-  static const Duration _libraryRefreshInterval = Duration(seconds: 12);
+  /// Minimum spacing between automatic fetches of the same tracked list, from
+  /// the last completed attempt, so opening the library and stream changes
+  /// cannot cause a refresh storm.
+  static const Duration _autoRefreshMinInterval = Duration(seconds: 20);
 
   /// Rapid MAL-Sync writes bump [malsyncSyncTick] several times; wait for the
   /// burst to settle before reading the list again.
   static const Duration _tickDebounce = Duration(milliseconds: 300);
 
-  final Set<String> _inFlight = {};
-  final Set<String> _pending = {};
+  final Map<String, Future<void>> _inFlight = {};
+  final Map<String, Completer<void>> _pendingForce = {};
+  final Map<String, DateTime> _lastAutoAttempt = {};
   final Set<String> _autoRefreshQueued = {};
   Timer? _tickTimer;
   Timer? _autoRefreshTimer;
-  DateTime? _lastAutoRefresh;
 
   static String _listTypeFor(ItemType itemType) =>
       itemType == ItemType.anime ? 'anime' : 'manga';
@@ -74,57 +75,104 @@ class MalSyncStatusNotifier
     };
   }
 
-  void refreshAll() {
+  void refreshAll({bool force = false}) {
+    if (!force && !malSyncRefreshOnStartEnabled()) return;
     for (final listType in _listTypes) {
-      unawaited(_refreshList(listType));
+      unawaited(_refreshList(listType, force: force));
     }
   }
 
-  Future<void> refresh(ItemType itemType) =>
-      _refreshList(_listTypeFor(itemType));
+  Future<void> refresh(ItemType itemType, {bool force = false}) {
+    if (!force && !malSyncRefreshOnStartEnabled()) {
+      return Future.value();
+    }
+    return _refreshList(_listTypeFor(itemType), force: force);
+  }
 
   /// Coalesces a burst of MAL-Sync write ticks into one refresh of both lists.
+  /// Writes are user actions, so they bypass the startup gate and throttle.
   void _scheduleSyncTickRefresh() {
     _tickTimer?.cancel();
     _tickTimer = Timer(_tickDebounce, () {
       _tickTimer = null;
-      refreshAll();
+      refreshAll(force: true);
     });
   }
 
-  /// Schedules a throttled refresh of the list that [itemType] lives on.
+  /// Schedules a coalesced refresh of the list that [itemType] lives on.
   void _onLibraryChanged(ItemType itemType) {
+    if (!malSyncRefreshOnStartEnabled()) return;
     _autoRefreshQueued.add(_listTypeFor(itemType));
-    if (_autoRefreshTimer != null) return;
-    final now = DateTime.now();
-    final last = _lastAutoRefresh;
-    var delay = Duration.zero;
-    if (last != null) {
-      final elapsed = now.difference(last);
-      if (elapsed < _libraryRefreshInterval) {
-        delay = _libraryRefreshInterval - elapsed;
-      }
-    }
-    _autoRefreshTimer = Timer(delay, _flushAutoRefresh);
+    _autoRefreshTimer ??= Timer(
+      const Duration(milliseconds: 250),
+      _flushAutoRefresh,
+    );
   }
 
   void _flushAutoRefresh() {
     _autoRefreshTimer = null;
     if (_autoRefreshQueued.isEmpty) return;
+    if (!malSyncRefreshOnStartEnabled()) {
+      _autoRefreshQueued.clear();
+      return;
+    }
     final listTypes = _autoRefreshQueued.toList();
     _autoRefreshQueued.clear();
-    _lastAutoRefresh = DateTime.now();
     for (final listType in listTypes) {
       unawaited(_refreshList(listType));
     }
   }
 
-  Future<void> _refreshList(String listType) async {
-    if (_inFlight.contains(listType)) {
-      _pending.add(listType);
-      return;
+  Future<void> _refreshList(String listType, {bool force = false}) {
+    if (!force) {
+      if (!malSyncRefreshOnStartEnabled()) return Future.value();
+      final last = _lastAutoAttempt[listType];
+      if (last != null &&
+          DateTime.now().difference(last) < _autoRefreshMinInterval) {
+        return Future.value();
+      }
     }
-    _inFlight.add(listType);
+    if (_inFlight.containsKey(listType)) {
+      // Automatic calls during an in-flight fetch are dropped instead of
+      // triggering another full fetch. A forced (manual/write) refresh waits
+      // and runs one fetch after the current one.
+      if (!force) return Future.value();
+      return _pendingForce.putIfAbsent(listType, Completer<void>.new).future;
+    }
+    final future = _runRefresh(listType);
+    _inFlight[listType] = future;
+    return future;
+  }
+
+  Future<void> _runRefresh(String listType) async {
+    Completer<void>? pendingToComplete;
+    while (true) {
+      try {
+        await _performRefresh(listType);
+      } catch (error, stack) {
+        developer.log(
+          'MAL-Sync status refresh failed for $listType: $error',
+          name: 'yuri_reader',
+          error: error,
+          stackTrace: stack,
+        );
+      } finally {
+        _lastAutoAttempt[listType] = DateTime.now();
+      }
+      if (pendingToComplete != null) {
+        pendingToComplete.complete();
+        pendingToComplete = null;
+      }
+      final next = _pendingForce.remove(listType);
+      if (next == null) {
+        _inFlight.remove(listType);
+        return;
+      }
+      pendingToComplete = next;
+    }
+  }
+
+  Future<void> _performRefresh(String listType) async {
     final itemTypes = _itemTypesForList(listType);
     for (final itemType in itemTypes) {
       _update(itemType, (snapshot) => snapshot.copyWith(refreshing: true));
@@ -171,11 +219,6 @@ class MalSyncStatusNotifier
           (snapshot) =>
               snapshot.copyWith(refreshing: false, lastError: error.toString()),
         );
-      }
-    } finally {
-      _inFlight.remove(listType);
-      if (_pending.remove(listType)) {
-        unawaited(_refreshList(listType));
       }
     }
   }

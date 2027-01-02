@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mangayomi_core/models/manga.dart';
+import 'package:yuri_reader/modules/library/status_filter/mal_sync_refresh_prefs.dart';
 import 'package:yuri_reader/modules/malsync/malsync_entry_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_list_sync_screen.dart';
-import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
-    show malsyncSyncTick;
+import 'package:yuri_reader/modules/malsync/malsync_refresh_tooltip.dart';
 import 'package:yuri_reader/modules/malsync/malsync_settings_screen.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -26,7 +27,8 @@ class MalSyncScreen extends StatefulWidget {
   State<MalSyncScreen> createState() => _MalSyncScreenState();
 }
 
-class _MalSyncScreenState extends State<MalSyncScreen> {
+class _MalSyncScreenState extends State<MalSyncScreen>
+    with SingleTickerProviderStateMixin {
   bool _isManga = false;
   int _state = 7;
   bool _loading = true;
@@ -35,6 +37,10 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
   String _query = '';
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
+  late final AnimationController _refreshController;
+  int _loadGeneration = 0;
+  MalSyncSignInState? _signIn;
+  bool _checkingSignIn = false;
 
   /// Which service the list is read from, as the bridge has it. Shown next to
   /// the title, because "no login" and "a different account" look identical
@@ -53,6 +59,10 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
   @override
   void initState() {
     super.initState();
+    _refreshController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     _load();
     _loadService();
   }
@@ -61,34 +71,75 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
   void dispose() {
     _searchController.dispose();
     _searchFocus.dispose();
+    _refreshController.dispose();
     super.dispose();
   }
 
+  Future<void> _checkSignIn() async {
+    if (_checkingSignIn) return;
+    _checkingSignIn = true;
+    try {
+      final state = await checkMalSyncSignIn();
+      if (!mounted || state == _signIn) return;
+      setState(() => _signIn = state);
+    } finally {
+      _checkingSignIn = false;
+    }
+  }
+
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final isManga = _isManga;
+    final type = isManga ? 'manga' : 'anime';
+    final mediaType = isManga ? ItemType.manga : ItemType.anime;
     setState(() {
       _loading = true;
       _error = null;
     });
+    if (!_refreshController.isAnimating) _refreshController.repeat();
     unawaited(_loadService());
+    unawaited(_checkSignIn());
     try {
       // One call per state, as their own list page makes: the state filter is
       // the engine's, not a rule of ours.
       final entries = await YuriSyncService().entryList(
-        type: _isManga ? 'manga' : 'anime',
+        type: type,
         status: _state,
       );
-      if (!mounted) return;
+      unawaited(MalSyncRefreshPrefsStore.instance.recordAll([mediaType]));
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _entries = entries;
         _loading = false;
       });
-      malsyncSyncTick.value++;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = e.toString();
         _loading = false;
       });
+    } finally {
+      if (mounted && generation == _loadGeneration) {
+        _refreshController
+          ..stop()
+          ..reset();
+      }
+    }
+  }
+
+  String _refreshTooltipText(ItemType itemType) {
+    switch (_signIn) {
+      case MalSyncSignInState.notSignedIn:
+        return 'MAL-Sync not signed in';
+      case MalSyncSignInState.unavailable:
+        return 'MAL-Sync unavailable';
+      case MalSyncSignInState.signedIn:
+      case null:
+        final last =
+            MalSyncRefreshPrefsStore.instance.lastRefreshed.value[itemType];
+        if (last == null) return 'Never refreshed';
+        return 'Last refreshed '
+            '${malSyncRefreshAgeLabel(DateTime.now().difference(last))}';
     }
   }
 
@@ -193,17 +244,40 @@ class _MalSyncScreenState extends State<MalSyncScreen> {
                       },
                     ),
                     const SizedBox(width: MalSyncStyle.spacerHalf),
-                    _pill(
-                      context,
-                      onTap: _loading ? null : _load,
-                      child: Opacity(
-                        opacity: _loading ? 0.5 : 1,
-                        child: Icon(
-                          Icons.refresh,
-                          size: 20,
-                          color: textColor,
-                        ),
-                      ),
+                    ValueListenableBuilder<Map<ItemType, DateTime>>(
+                      valueListenable:
+                          MalSyncRefreshPrefsStore.instance.lastRefreshed,
+                      builder: (context, lastRefreshed, _) {
+                        final itemType = _isManga
+                            ? ItemType.manga
+                            : ItemType.anime;
+                        final last = lastRefreshed[itemType];
+                        final stale =
+                            last == null ||
+                            DateTime.now().difference(last) >
+                                const Duration(days: 3);
+                        final warn =
+                            _signIn == MalSyncSignInState.signedIn && stale;
+                        return MalSyncRefreshTooltip(
+                          messageBuilder: () =>
+                              _refreshTooltipText(itemType),
+                          child: _pill(
+                            context,
+                            onTap: _loading ? null : _load,
+                            child: Opacity(
+                              opacity: _loading ? 0.5 : 1,
+                              child: RotationTransition(
+                                turns: _refreshController,
+                                child: Icon(
+                                  Icons.refresh,
+                                  size: 20,
+                                  color: warn ? Colors.amber : textColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     const Spacer(),
                     _sortControl(context),
