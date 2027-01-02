@@ -4,6 +4,12 @@
 
 ### [2027-01-02]
 
+#### Added
+- A refresh button in the library top bar refreshes the MAL-Sync list; its
+  tooltip shows when it last refreshed and it turns yellow after 3 days
+- A "Refresh on start" setting refreshes MAL-Sync when the app opens, synced
+  between devices
+
 #### Fixed
 - The MAL-Sync match found on a manga page is remembered, so library status
   matching works for titles whose tracker name differs

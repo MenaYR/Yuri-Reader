@@ -8,6 +8,7 @@ import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
     show malsyncSyncTick;
 import 'package:yuri_reader/modules/malsync/malsync_sign_in_webview.dart';
 import 'package:yuri_reader/modules/malsync/malsync_style.dart';
+import 'package:mangayomi_core/repositories/settings_repository.dart';
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
 import 'package:yuri_reader/utils/cached_network.dart';
 
@@ -108,13 +109,36 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
   bool _loading = true;
   String? _error;
 
+  /// The app-side "Refresh on start" setting, stored in the app Settings so
+  /// device sync carries it like the other preferences.
+  bool _refreshOnStart = true;
+
   /// The section whose page is open, or null for the section list.
   _Section? _page;
 
   @override
   void initState() {
     super.initState();
+    _refreshOnStart =
+        settingsRepository.currentOrNull?.refreshMalSyncOnStart ?? true;
     _load();
+  }
+
+  Future<void> _setRefreshOnStart(bool value) async {
+    final previous = _refreshOnStart;
+    setState(() => _refreshOnStart = value);
+    try {
+      await settingsRepository.update(
+        (settings) => settings.refreshMalSyncOnStart = value,
+      );
+    } catch (e) {
+      debugPrint('[MalsyncSettings] could not save refresh on start: $e');
+      if (!mounted) return;
+      setState(() => _refreshOnStart = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save refresh on start: $e')),
+      );
+    }
   }
 
   Future<void> _load() async {
@@ -353,6 +377,8 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
           : [
               _buildAccount(),
               const SizedBox(height: MalSyncStyle.sectionGap),
+              _buildRefreshOnStartRow(),
+              const SizedBox(height: MalSyncStyle.sectionGap),
               for (final section in _sections)
                 _buildSectionRow(
                   section.icon,
@@ -530,6 +556,49 @@ class _MalSyncSettingsScreenState extends State<MalSyncSettingsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// The app's own start-of-app refresh switch, saved with the other app
+  /// settings so device sync carries it.
+  Widget _buildRefreshOnStartRow() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: MalSyncStyle.spacerHalf),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Refresh on start',
+                  style: TextStyle(
+                    color: MalSyncStyle.text(context),
+                    fontSize: MalSyncStyle.baseFontSize,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Refresh tracked lists when the app starts',
+                    style: TextStyle(
+                      color: MalSyncStyle.lightText(context),
+                      fontSize: MalSyncStyle.tinyText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: MalSyncStyle.spacer),
+          Switch(
+            value: _refreshOnStart,
+            onChanged: (value) {
+              unawaited(_setRefreshOnStart(value));
+            },
+          ),
+        ],
       ),
     );
   }

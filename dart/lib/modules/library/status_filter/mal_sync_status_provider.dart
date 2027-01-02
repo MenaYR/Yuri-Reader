@@ -9,6 +9,7 @@ import 'package:mangayomi_core/models/track.dart';
 import 'package:yuri_reader/modules/library/providers/isar_providers.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status.dart';
 import 'package:yuri_reader/modules/library/status_filter/library_status_prefs.dart';
+import 'package:yuri_reader/modules/library/status_filter/mal_sync_refresh_prefs.dart';
 import 'package:yuri_reader/modules/malsync/malsync_panel.dart'
     show malsyncSyncTick;
 import 'package:yuri_reader/services/yuri_sync/yuri_sync_service.dart';
@@ -156,6 +157,7 @@ class MalSyncStatusNotifier
           ),
         );
       }
+      unawaited(MalSyncRefreshPrefsStore.instance.recordAll(itemTypes));
     } catch (error, stack) {
       developer.log(
         'MAL-Sync status refresh failed for $listType: $error',
