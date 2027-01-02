@@ -39,6 +39,7 @@ class _MalSyncScreenState extends State<MalSyncScreen>
   final _searchFocus = FocusNode();
   late final AnimationController _refreshController;
   int _loadGeneration = 0;
+  bool _autoRefreshOff = false;
   MalSyncSignInState? _signIn;
   bool _checkingSignIn = false;
 
@@ -87,18 +88,33 @@ class _MalSyncScreenState extends State<MalSyncScreen>
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool manual = false}) async {
+    unawaited(_loadService());
+    unawaited(_checkSignIn());
+    if (!manual && !malSyncRefreshOnStartEnabled()) {
+      _loadGeneration++;
+      _refreshController
+        ..stop()
+        ..reset();
+      if (!mounted) return;
+      setState(() {
+        _autoRefreshOff = true;
+        _loading = false;
+        _error = null;
+        _entries = const [];
+      });
+      return;
+    }
     final generation = ++_loadGeneration;
     final isManga = _isManga;
     final type = isManga ? 'manga' : 'anime';
     final mediaType = isManga ? ItemType.manga : ItemType.anime;
     setState(() {
+      _autoRefreshOff = false;
       _loading = true;
       _error = null;
     });
     if (!_refreshController.isAnimating) _refreshController.repeat();
-    unawaited(_loadService());
-    unawaited(_checkSignIn());
     try {
       // One call per state, as their own list page makes: the state filter is
       // the engine's, not a rule of ours.
@@ -263,7 +279,11 @@ class _MalSyncScreenState extends State<MalSyncScreen>
                               _refreshTooltipText(itemType),
                           child: _pill(
                             context,
-                            onTap: _loading ? null : _load,
+                            onTap: _loading
+                                ? null
+                                : () {
+                                    unawaited(_load(manual: true));
+                                  },
                             child: Opacity(
                               opacity: _loading ? 0.5 : 1,
                               child: RotationTransition(
@@ -502,6 +522,13 @@ class _MalSyncScreenState extends State<MalSyncScreen>
   }
 
   Widget _buildBody() {
+    if (_autoRefreshOff) {
+      return const _MalSyncMessage(
+        icon: Icons.sync_disabled,
+        title: 'Auto refresh is off',
+        detail: 'Tap the refresh button to load the tracked list.',
+      );
+    }
     if (_error != null) {
       final detail = _error!.replaceFirst(RegExp(r'^Exception: '), '');
       // The bridge's one common failure here is having no login at all, and
@@ -524,7 +551,7 @@ class _MalSyncScreenState extends State<MalSyncScreen>
             ? 'Sign in${service.isEmpty ? '' : ' to $service'} in List Sync, '
                   'and the tracked list fills up.'
             : detail,
-        action: ('Try again', _load),
+        action: ('Try again', () => _load(manual: true)),
         secondAction: needsLogin
             ? ('Open List Sync', () async {
                 await Navigator.of(context).push(
@@ -616,7 +643,7 @@ class _MalSyncScreenState extends State<MalSyncScreen>
         builder: (_) => MalSyncEntryScreen(entry: entry, isManga: _isManga),
       ),
     );
-    if (mounted) _load();
+    if (mounted && malSyncRefreshOnStartEnabled()) _load();
   }
 }
 
