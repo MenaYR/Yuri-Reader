@@ -1487,6 +1487,11 @@ const SettingsSchema = CollectionSchema(
       name: r'refreshMalSyncOnStart',
       type: IsarType.bool,
     ),
+    r'warnUnrecognizedChapters': PropertySchema(
+      id: 282,
+      name: r'warnUnrecognizedChapters',
+      type: IsarType.bool,
+    ),
   },
 
   estimateSize: _settingsEstimateSize,
@@ -2576,6 +2581,7 @@ void _settingsSerialize(
   writer.writeDouble(offsets[219], object.readerVerticalNavigatorHeight);
   writer.writeBool(offsets[234], object.showImagesInDescriptions);
   writer.writeBool(offsets[221], object.refreshMalSyncOnStart);
+  writer.writeBool(offsets[282], object.warnUnrecognizedChapters);
 }
 
 Settings _settingsDeserialize(
@@ -2997,6 +3003,7 @@ Settings _settingsDeserialize(
     readerVerticalNavigatorHeight: reader.readDoubleOrNull(offsets[219]),
     showImagesInDescriptions: reader.readBoolOrNull(offsets[234]),
     refreshMalSyncOnStart: reader.readBoolOrNull(offsets[221]),
+    warnUnrecognizedChapters: reader.readBoolOrNull(offsets[282]),
   );
   object.chapterFilterBookmarkedList = reader
       .readObjectList<ChapterFilterBookmarked>(
@@ -3781,6 +3788,8 @@ P _settingsDeserializeProp<P>(
     case 234:
       return (reader.readBoolOrNull(offset)) as P;
     case 221:
+      return (reader.readBoolOrNull(offset)) as P;
+    case 282:
       return (reader.readBoolOrNull(offset)) as P;
     default:
       throw IsarError('Unknown property with id $propertyId');

@@ -658,6 +658,10 @@ class Settings {
   /// starts. On by default.
   bool? refreshMalSyncOnStart;
 
+  /// Warns when some chapters have no detectable number and so sort as
+  /// unnumbered. On by default, so existing installs keep the notice.
+  bool? warnUnrecognizedChapters;
+
   Settings({
     this.id = 227,
     this.updatedAt = 0,
@@ -936,6 +940,7 @@ class Settings {
     this.readerOrientation = 0,
     this.readerScreenBrightness = -1,
     this.refreshMalSyncOnStart = true,
+    this.warnUnrecognizedChapters = true,
   });
 
   Settings.fromJson(Map<String, dynamic> json) {
@@ -1360,6 +1365,7 @@ class Settings {
         (json['readerVerticalNavigatorHeight'] as num?)?.toDouble() ?? 0.35;
     showImagesInDescriptions = json['showImagesInDescriptions'] ?? false;
     refreshMalSyncOnStart = json['refreshMalSyncOnStart'] ?? true;
+    warnUnrecognizedChapters = json['warnUnrecognizedChapters'] ?? true;
   }
 
   Map<String, dynamic> toJson() => {
@@ -1664,6 +1670,7 @@ class Settings {
     'readerVerticalNavigatorHeight': readerVerticalNavigatorHeight,
     'showImagesInDescriptions': showImagesInDescriptions,
     'refreshMalSyncOnStart': refreshMalSyncOnStart,
+    'warnUnrecognizedChapters': warnUnrecognizedChapters,
   };
 }
 

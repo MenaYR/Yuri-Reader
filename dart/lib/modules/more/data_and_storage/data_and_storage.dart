@@ -126,7 +126,9 @@ class DataAndStorage extends ConsumerWidget {
                   },
                 );
               },
-              title: Text(l10n.download_location),
+              title: Text(
+                '${l10n.download_location} (${l10n.this_device_only})',
+              ),
               subtitle: Text(
                 downloadLocationState.$2.isEmpty
                     ? downloadLocationState.$1
@@ -466,7 +468,9 @@ class DataAndStorage extends ConsumerWidget {
                         .set(result);
                   }
                 },
-                title: Text(l10n.backup_location),
+                title: Text(
+                  '${l10n.backup_location} (${l10n.this_device_only})',
+                ),
                 subtitle: Text(
                   autoBackupLocation.$2.isEmpty
                       ? autoBackupLocation.$1

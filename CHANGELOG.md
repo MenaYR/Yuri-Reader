@@ -22,6 +22,10 @@
 #### Changed
 - The reader's Send progress button was removed; progress can still be entered
   from the MAL-Sync widget on the manga page
+- The bundled app follows the latest upstream changes: device-only settings are
+  marked "(This device only)", restored backups keep this device's local
+  settings, and the warning for chapters without numbers can be turned off in
+  reader settings
 
 ## Version 0.9.3
 

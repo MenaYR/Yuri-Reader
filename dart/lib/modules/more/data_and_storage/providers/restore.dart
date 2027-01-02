@@ -52,6 +52,8 @@ import 'package:mangayomi_core/repositories/source_preference_repository.dart';
 import 'package:mangayomi_core/repositories/source_repository.dart';
 import 'package:mangayomi_core/repositories/track_repository.dart';
 import 'package:mangayomi_core/repositories/update_repository.dart';
+import 'package:mangayomi_core/services/sync/sync_change_collector.dart'
+    show preserveDeviceLocalSettings;
 import 'package:mangayomi_core/services/sync_server.dart';
 import 'package:mangayomi_core/utils/constant.dart';
 import 'package:protobuf/protobuf.dart';
@@ -320,7 +322,7 @@ Future<void> restoreBackup(
                   .map(
                     (settings) => currentSettings == null
                         ? settings
-                        : _preserveDeviceLocalSettings(
+                        : _preserveRestoreSettings(
                             settings,
                             currentSettings,
                           ),
@@ -1271,23 +1273,18 @@ void _saveHistory({
   return (seconds: durationMs ~/ 1000, lastReadMs: lastReadMs);
 }
 
-Settings _preserveDeviceLocalSettings(Settings incoming, Settings current) {
-  // jrePath, extensionServerPath and androidProxyServer are deliberately NOT
-  // preserved: a Mangayomi install on this same device points at the same JRE,
-  // server JAR and proxy, and dropping them left the imported Extension Server
-  // and proxy unconfigured. The remaining fields are genuinely per-device
-  // (local folders, download destination) and must not be overwritten by a
-  // backup.
-  return incoming
-    ..id = current.id
-    ..localFolders = current.localFolders
-    ..namedLocalFolders = current.namedLocalFolders
-    ..downloadLocalFolderName = current.downloadLocalFolderName
-    ..askDownloadDestination = current.askDownloadDestination
-    ..updatesLastSeenAt = current.updatesLastSeenAt
-    ..libraryLastCategoryIdMangas = current.libraryLastCategoryIdMangas
-    ..libraryLastCategoryIdAnime = current.libraryLastCategoryIdAnime
-    ..libraryLastCategoryIdNovel = current.libraryLastCategoryIdNovel;
+Settings _preserveRestoreSettings(Settings incoming, Settings current) {
+  // Follow the shared device-only rule, then keep the three extension-server
+  // values from the backup: a Mangayomi install on this same device points at
+  // the same JRE, server JAR and proxy, and relocateExtensionServerBundle
+  // repoints these before use.
+  final jrePath = incoming.jrePath;
+  final extensionServerPath = incoming.extensionServerPath;
+  final androidProxyServer = incoming.androidProxyServer;
+  return preserveDeviceLocalSettings(incoming, current)
+    ..jrePath = jrePath
+    ..extensionServerPath = extensionServerPath
+    ..androidProxyServer = androidProxyServer;
 }
 
 void _invalidateCommonState(Ref ref) {

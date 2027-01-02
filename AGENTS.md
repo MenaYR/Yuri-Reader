@@ -12,6 +12,10 @@ DO NOT EDIT `dart/vendor/mangayomi/**` or `ts/vendor/malsync/**`. IF there is a 
    - `ts/` - my ts bridge, **compiled with malsync** (imports it at build;
      malsync submodule at `ts/vendor/`)
 
+## Device-only settings
+
+Any setting listed in `_deviceLocalSettingsKeys` (`sync_change_collector.dart`) does not sync and is device-only. Its settings row must show the suffix `(This device only)` (`this_device_only`). The same-device Mangayomi import is the one restore exception: it keeps the backup's `jrePath`, `extensionServerPath` and `androidProxyServer` so the relocated extension server works.
+
 ## Build
 All Flutter commands go through one entry point, which prepares `.build/app`
 first and only when the overlay or the upstream pin changed:

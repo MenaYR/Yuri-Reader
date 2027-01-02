@@ -28,6 +28,7 @@ import 'package:yuri_reader/modules/widgets/bottom_select_bar.dart';
 import 'package:yuri_reader/modules/widgets/custom_draggable_tabbar.dart';
 import 'package:yuri_reader/modules/widgets/error_text.dart';
 import 'package:mangayomi_core/providers/l10n_providers.dart';
+import 'package:mangayomi_core/providers/reader_preferences_providers.dart';
 import 'package:mangayomi_core/utils/chapter_recognition.dart';
 import 'package:mangayomi_core/utils/extensions/build_context_extensions.dart';
 import 'package:mangayomi_core/utils/extensions/chapter_extensions.dart';
@@ -83,6 +84,7 @@ class _MangaDetailViewState extends ConsumerState<MangaDetailView>
   /// detectable number — sort/dedup can't place them reliably.
   void _notifyUnrecognizedChapterNumbers() {
     if (_shownUnrecognizedNotice) return;
+    if (!ref.read(warnUnrecognizedChaptersStateProvider)) return;
     final count = widget.manga!.unrecognizedChapterNumberCount();
     if (count == 0) return;
     _shownUnrecognizedNotice = true;
